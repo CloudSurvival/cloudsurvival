@@ -1,0 +1,257 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: #edf2f8;
+  color: #172943;
+  font:
+    14px system-ui,
+    sans-serif;
+}
+header,
+.toolbar,
+.canvas-bar,
+.monitor-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+header {
+  background: #101d32;
+  color: #fff;
+  padding: 17px 24px;
+  gap: 25px;
+}
+.brand {
+  font-size: 20px;
+  font-weight: 800;
+}
+.brand span,
+.empty span {
+  color: #54d6bd;
+  font-size: 28px;
+}
+.headline {
+  flex: 1;
+}
+small {
+  display: block;
+  color: #667891;
+}
+header small {
+  color: #aabbd4;
+}
+.guest {
+  background: #26405e;
+  padding: 7px 12px;
+  border-radius: 30px;
+}
+.toolbar,
+.canvas-bar {
+  padding: 12px;
+  background: #fff;
+  border-bottom: 1px solid #d6e1ef;
+}
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+  border: 1px solid #bacbe0;
+  border-radius: 6px;
+  padding: 7px;
+  background: #fff;
+}
+button {
+  cursor: pointer;
+}
+button:hover:not(:disabled) {
+  border-color: #245ec6;
+}
+button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.primary {
+  background: #2459b9;
+  color: #fff;
+  border-color: #2459b9;
+  font-weight: 650;
+}
+.toolbar input {
+  width: 78px;
+}
+main {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr) 238px;
+  min-height: 530px;
+}
+aside {
+  background: #f8fbff;
+  padding: 16px;
+  border: 1px solid #d6e1ef;
+}
+h2 {
+  font-size: 16px;
+  margin: 0 0 12px;
+}
+h3 {
+  font-size: 12px;
+  color: #536680;
+  margin: 15px 0 6px;
+}
+.resource {
+  width: 100%;
+  display: flex;
+  text-align: left;
+  gap: 8px;
+  margin: 5px 0;
+}
+.resource > span:first-child {
+  color: #2459b9;
+}
+fieldset {
+  padding: 0;
+  border: 0;
+  display: grid;
+  gap: 8px;
+}
+fieldset label {
+  display: grid;
+  gap: 4px;
+}
+.check {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+aside input:not([type="checkbox"]),
+aside select {
+  width: 100%;
+  min-width: 0;
+}
+.workspace {
+  min-width: 0;
+}
+.canvas-bar strong {
+  margin-right: auto;
+}
+.viewport {
+  overflow: auto;
+  height: 485px;
+  background-color: #edf4fb;
+  background-image: radial-gradient(#b6c8dc 1px, transparent 1px);
+  background-size: 18px 18px;
+}
+.plane {
+  position: relative;
+  width: 1200px;
+  height: 1400px;
+  transform-origin: top left;
+}
+.wires {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.wires line {
+  stroke: #6784aa;
+  stroke-width: 3;
+}
+.wires .flow {
+  stroke: #087564;
+  stroke-dasharray: 7 4;
+  animation: traffic 0.75s linear infinite;
+}
+@keyframes traffic {
+  to {
+    stroke-dashoffset: -22;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wires .flow {
+    animation: none;
+  }
+}
+.canvas-node {
+  width: 152px;
+  min-height: 62px;
+  position: absolute;
+  touch-action: none;
+  box-shadow: 0 3px 12px #233f6220;
+  overflow-wrap: anywhere;
+}
+.canvas-node.selected {
+  outline: 2px solid #2459b9;
+}
+.canvas-node.down {
+  background: #ffe6e6;
+  border-color: #a32835;
+}
+.empty {
+  position: absolute;
+  top: 95px;
+  left: 25px;
+  width: min(75vw, 340px);
+  background: #fff;
+  padding: 22px;
+  border-radius: 12px;
+  border: 1px solid #c9d9ec;
+}
+.monitor {
+  padding: 16px 22px;
+  background: #fff;
+  border-top: 1px solid #d6e1ef;
+}
+.monitor-head {
+  justify-content: space-between;
+}
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(105px, 1fr));
+  gap: 8px;
+}
+.metrics > div {
+  background: #edf4fb;
+  padding: 10px;
+  border-radius: 8px;
+}
+.metrics strong {
+  font-size: 21px;
+}
+button:focus-visible,
+input:focus-visible,
+select:focus-visible {
+  outline: 2px solid #2459b9;
+  outline-offset: 2px;
+}
+@media (max-width: 930px) {
+  main {
+    grid-template-columns: 170px minmax(0, 1fr);
+  }
+  main aside:last-child {
+    grid-column: 1/-1;
+  }
+  fieldset {
+    grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  }
+}
+@media (max-width: 550px) {
+  main {
+    display: block;
+  }
+  .viewport {
+    height: 330px;
+  }
+  .resource {
+    display: inline-flex;
+    width: auto;
+    margin-right: 5px;
+  }
+  .header-stat {
+    display: none;
+  }
+}
