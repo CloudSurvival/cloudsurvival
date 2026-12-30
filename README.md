@@ -24,6 +24,8 @@ npm run format
 npm run typecheck
 npm test
 npm run build
+npx playwright install chromium
+npm run test:e2e
 ```
 
-The build writes to apps/web/dist and uses the /cloudsurvival/ Pages prefix. Select GitHub Actions as the Pages source before publishing from main. See [implementation status](IMPLEMENTATION_STATUS.md) for coverage and limitations.
+The build writes to apps/web/dist and uses the /cloudsurvival/ Pages prefix. The browser tests serve that build and cover architecture import and export, outage telemetry, and local persistence. Select GitHub Actions as the Pages source before publishing from main. See [implementation status](IMPLEMENTATION_STATUS.md) for coverage and limitations.

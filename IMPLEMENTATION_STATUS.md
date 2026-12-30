@@ -1,14 +1,15 @@
 # Implementation status
 
-| Phase                | State        | Evidence                                                                            |
-| -------------------- | ------------ | ----------------------------------------------------------------------------------- |
-| Bootstrap            | Partial      | Core feature branch, npm workspace configuration and lockfile                       |
-| Website              | Local        | Static landing page in sibling workspace directory, hosting pending                 |
-| Game foundation      | Local        | React workspace, three providers, architecture editing, local saves and JSON export |
-| Simulation           | Local        | Seeded requests, capacity, cache, scale-out delays, routing, latency and cost       |
-| Survival             | Local        | Three selectable missions, outage events, scoring and local history                 |
-| Multi-cloud          | Experimental | Sandbox combinations with fixed cross-provider latency and egress                   |
-| Community and deploy | Partial      | Core checks and Pages workflow; remote repository bootstrap and deployment pending  |
-| Backend              | Planned      | Guest workflow only                                                                 |
+| Phase                | State        | Evidence                                                                             |
+| -------------------- | ------------ | ------------------------------------------------------------------------------------ |
+| Bootstrap            | Partial      | Core feature branch, npm workspace configuration and lockfile                        |
+| Website              | Local        | Static landing page in sibling workspace directory, hosting pending                  |
+| Game foundation      | Local        | React workspace, three providers, architecture editing, local saves and JSON export  |
+| Simulation           | Local        | Seeded requests, capacity, cache, scale-out delays, routing, latency and cost        |
+| Survival             | Local        | Three selectable missions, outage events, scoring and local history                  |
+| Browser validation   | Implemented  | Playwright exercises the built Pages route, architecture round trips and outage play |
+| Multi-cloud          | Experimental | Sandbox combinations with fixed cross-provider latency and egress                    |
+| Community and deploy | Partial      | Core checks and Pages workflow; remote repository bootstrap and deployment pending   |
+| Backend              | Planned      | Guest workflow only                                                                  |
 
-Catalog and missions are bootstrap fixtures until their repositories can publish versioned definitions. CI and Pages require GitHub access. Queues, richer incidents, replay recording, worker integration and backend services remain planned.
+Catalog and missions are bootstrap fixtures until their repositories can publish versioned definitions. The core GitHub workflow runs browser checks on pull requests. Pages deployment is pending verification. Queues, richer incidents, replay recording, worker integration and backend services remain planned.

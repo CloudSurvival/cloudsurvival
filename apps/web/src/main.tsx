@@ -413,6 +413,9 @@ function App() {
                       JSON.parse(await upload.text()),
                     );
                     edit(g);
+                    select("");
+                    setTarget("");
+                    setNotice("");
                     const next = providers.filter((p) =>
                       g.nodes.some((n) => n.provider === p),
                     );
