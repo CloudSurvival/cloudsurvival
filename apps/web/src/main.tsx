@@ -1,0 +1,765 @@
+import { useEffect, useRef, useState } from "react";
+import { createRoot } from "react-dom/client";
+import {
+  catalog,
+  catalogVersion,
+  providerNames,
+  regions,
+} from "../../../packages/catalog-loader/index.ts";
+import {
+  missions,
+  sandbox,
+  scenarioVersion,
+} from "../../../packages/scenario-loader/index.ts";
+import {
+  createSimulation,
+  type Tick,
+} from "../../../packages/simulation-engine/index.ts";
+import {
+  canConnect,
+  decodeArchitecture,
+} from "../../../packages/architecture-validator/index.ts";
+import {
+  loadArchitecture,
+  loadHistory,
+  saveArchitecture,
+  saveResult,
+} from "../../../packages/persistence/index.ts";
+import { scoreRun } from "../../../packages/scoring-engine/index.ts";
+import { explain } from "../../../packages/incident-engine/index.ts";
+import {
+  kinds,
+  providers,
+  type Architecture,
+  type Resource,
+  type Provider,
+  type Kind,
+  type Incident,
+} from "../../../packages/shared-types/index.ts";
+import "./style.css";
+
+const environments = [
+  "aws",
+  "gcp",
+  "azure",
+  "aws,gcp",
+  "aws,azure",
+  "gcp,azure",
+  "aws,gcp,azure",
+];
+const empty: Architecture = { version: 1, nodes: [], edges: [] };
+function resource(provider: Provider, kind: Kind, index: number): Resource {
+  return {
+    id: crypto.randomUUID(),
+    kind,
+    provider,
+    name: catalog[kind].names[provider],
+    region: regions[provider],
+    zone: "a",
+    x: 50 + (index % 3) * 196,
+    y: 75 + Math.floor(index / 3) * 112,
+    size: 1,
+    replicas: 1,
+    autoscale: false,
+    encrypted: true,
+    public: kind === "gateway" || kind === "waf",
+    backup: false,
+  };
+}
+function App() {
+  const [graph, setGraph] = useState(
+    () => loadArchitecture(localStorage) ?? empty,
+  );
+  const [environment, setEnvironment] = useState(
+    () =>
+      [...new Set(graph.nodes.map((n) => n.provider))]
+        .sort((a, b) => providers.indexOf(a) - providers.indexOf(b))
+        .join(",") || "aws",
+  );
+  const [missionId, setMission] = useState("startup");
+  const [selected, select] = useState("");
+  const [target, setTarget] = useState("");
+  const [search, setSearch] = useState("");
+  const [notice, setNotice] = useState("");
+  const [seed, setSeed] = useState(42);
+  const [speed, setSpeed] = useState(2);
+  const [zoom, setZoom] = useState(1);
+  const [ticks, setTicks] = useState<Tick[]>([]);
+  const [status, setStatus] = useState<
+    "ready" | "running" | "paused" | "complete"
+  >("ready");
+  const [history, setHistory] = useState(() => loadHistory(localStorage));
+  const previous = useRef<Architecture[]>([]);
+  const future = useRef<Architecture[]>([]);
+  const engine = useRef<ReturnType<typeof createSimulation> | null>(null);
+  const incidents = useRef<Incident[]>([]);
+  const drag = useRef<{
+    node: Resource;
+    x: number;
+    y: number;
+    before: Architecture;
+  } | null>(null);
+  const file = useRef<HTMLInputElement>(null);
+  const mission =
+    missionId === "sandbox"
+      ? sandbox
+      : missions.find((item) => item.id === missionId)!;
+  const enabled = environment.split(",") as Provider[];
+  const node = graph.nodes.find((item) => item.id === selected);
+  const tick = ticks.at(-1);
+  const score = scoreRun(graph, mission, ticks);
+  const locked = status !== "ready";
+  function edit(next: Architecture) {
+    previous.current.push(graph);
+    future.current = [];
+    setGraph(next);
+  }
+  function update(patch: Partial<Resource>) {
+    edit({
+      ...graph,
+      nodes: graph.nodes.map((item) =>
+        item.id === selected ? { ...item, ...patch } : item,
+      ),
+    });
+  }
+  function reset() {
+    engine.current = null;
+    incidents.current = [];
+    setTicks([]);
+    setStatus("ready");
+  }
+  function finish(result: Tick[]) {
+    setStatus("complete");
+    const resultScore = scoreRun(graph, mission, result);
+    if (resultScore && mission.id !== "sandbox") {
+      try {
+        setHistory(
+          saveResult(localStorage, {
+            mission: mission.title,
+            score: resultScore.score,
+            seed,
+            ticks: result.length,
+            catalog: catalogVersion,
+            scenarios: scenarioVersion,
+          }),
+        );
+      } catch {
+        setNotice("Local history could not be saved.");
+      }
+    }
+  }
+  useEffect(() => {
+    try {
+      saveArchitecture(localStorage, graph);
+    } catch {
+      setNotice(
+        "Local storage is unavailable. Export your architecture to save it.",
+      );
+    }
+  }, [graph]);
+  useEffect(() => {
+    if (status !== "running") return;
+    const timer = window.setTimeout(() => {
+      const next = engine.current?.next(incidents.current);
+      if (!next) return;
+      const result = [...ticks, next];
+      setTicks(result);
+      if (result.length >= mission.duration) finish(result);
+    }, 1000 / speed);
+    return () => clearTimeout(timer);
+  });
+  function start() {
+    if (graph.nodes.some((node) => !enabled.includes(node.provider))) {
+      setNotice(
+        "Choose an environment that includes all resources in this architecture.",
+      );
+      return;
+    }
+    setNotice("");
+    engine.current = createSimulation(graph, mission, seed);
+    setStatus("running");
+  }
+  function add(provider: Provider, kind: Kind) {
+    if (locked || graph.nodes.length >= 80) return;
+    const item = resource(provider, kind, graph.nodes.length);
+    edit({ ...graph, nodes: [...graph.nodes, item] });
+    select(item.id);
+  }
+  function starter() {
+    const [gateway, compute, database] = (
+      ["gateway", "compute", "database"] as const
+    ).map((kind, i) => resource(enabled[0], kind, i));
+    edit({
+      version: 1,
+      nodes: [gateway, compute, database],
+      edges: [
+        { source: gateway.id, target: compute.id },
+        { source: compute.id, target: database.id },
+      ],
+    });
+    select(compute.id);
+  }
+  return (
+    <>
+      <header>
+        <div className="brand">
+          <span>◇</span> CloudSurvival
+        </div>
+        <div className="headline">
+          <strong>{mission.title}</strong>
+          <small>{enabled.map((p) => providerNames[p]).join(" + ")}</small>
+        </div>
+        <div className="header-stat">
+          <small>Virtual budget</small>
+          <strong>{mission.budget} credits</strong>
+        </div>
+        <div className="header-stat">
+          <small>Run score</small>
+          <strong>{score?.score.toLocaleString() ?? "—"}</strong>
+        </div>
+        <span className="guest">Guest · local</span>
+      </header>
+      <div className="toolbar">
+        <label>
+          Mission{" "}
+          <select
+            value={missionId}
+            disabled={locked}
+            onChange={(e) => {
+              setMission(e.target.value);
+              if (e.target.value !== "sandbox" && enabled.length > 1)
+                setEnvironment(enabled[0]);
+            }}
+          >
+            {[...missions, sandbox].map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.title}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Environment{" "}
+          <select
+            value={environment}
+            disabled={locked}
+            onChange={(e) => {
+              setEnvironment(e.target.value);
+              if (e.target.value.includes(",")) setMission("sandbox");
+            }}
+          >
+            {environments.map((value) => (
+              <option key={value} value={value}>
+                {value
+                  .split(",")
+                  .map((p) => providerNames[p as Provider])
+                  .join(" + ")}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Seed{" "}
+          <input
+            type="number"
+            value={seed}
+            disabled={locked}
+            onChange={(e) => setSeed(Number(e.target.value))}
+          />
+        </label>
+        <button
+          className="primary"
+          disabled={status === "complete"}
+          onClick={() =>
+            status === "ready"
+              ? start()
+              : setStatus(status === "running" ? "paused" : "running")
+          }
+        >
+          {status === "ready"
+            ? "Start simulation"
+            : status === "running"
+              ? "Pause"
+              : status === "paused"
+                ? "Resume"
+                : "Run complete"}
+        </button>
+        <button onClick={reset} disabled={!locked}>
+          Reset
+        </button>
+        <label>
+          Speed{" "}
+          <select
+            value={speed}
+            onChange={(e) => setSpeed(Number(e.target.value))}
+          >
+            {[1, 2, 5, 10].map((s) => (
+              <option key={s}>{s}</option>
+            ))}
+          </select>
+        </label>
+        <button
+          disabled={status !== "running" && status !== "paused"}
+          onClick={() =>
+            incidents.current.push({
+              type: "zone",
+              target: node?.zone ?? "a",
+              start: ticks.length,
+              duration: 6,
+            })
+          }
+        >
+          Trigger zone outage
+        </button>
+        <button
+          disabled={!tick || status === "complete"}
+          onClick={() => finish(ticks)}
+        >
+          End run
+        </button>
+      </div>
+      <main>
+        <aside>
+          <h2>Resource catalog</h2>
+          <input
+            aria-label="Search resources"
+            placeholder="Search resources…"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+          {enabled.map((provider) => (
+            <section key={provider}>
+              <h3>{providerNames[provider]}</h3>
+              {kinds
+                .filter((k) =>
+                  `${catalog[k].names[provider]} ${catalog[k].category}`
+                    .toLowerCase()
+                    .includes(search.toLowerCase()),
+                )
+                .map((kind) => (
+                  <button
+                    className="resource"
+                    key={kind}
+                    disabled={locked}
+                    onClick={() => add(provider, kind)}
+                  >
+                    <span>＋</span>
+                    <span>
+                      <strong>{catalog[kind].names[provider]}</strong>
+                      <small>{catalog[kind].category}</small>
+                    </span>
+                  </button>
+                ))}
+            </section>
+          ))}
+        </aside>
+        <section className="workspace">
+          <div className="canvas-bar">
+            <strong>Architecture canvas</strong>
+            <button
+              disabled={locked || !previous.current.length}
+              onClick={() => {
+                future.current.push(graph);
+                setGraph(previous.current.pop()!);
+              }}
+            >
+              Undo
+            </button>
+            <button
+              disabled={locked || !future.current.length}
+              onClick={() => {
+                previous.current.push(graph);
+                setGraph(future.current.pop()!);
+              }}
+            >
+              Redo
+            </button>
+            <button onClick={() => setZoom(Math.max(0.5, zoom - 0.1))}>
+              −
+            </button>
+            <button onClick={() => setZoom(Math.min(1.5, zoom + 0.1))}>
+              ＋
+            </button>
+            <button disabled={locked} onClick={() => file.current?.click()}>
+              Import
+            </button>
+            <button
+              onClick={() => {
+                const url = URL.createObjectURL(
+                  new Blob([JSON.stringify(graph, null, 2)], {
+                    type: "application/json",
+                  }),
+                );
+                const a = document.createElement("a");
+                a.href = url;
+                a.download = "cloudsurvival-architecture.json";
+                a.click();
+                setTimeout(() => URL.revokeObjectURL(url), 1000);
+              }}
+            >
+              Export
+            </button>
+            <input
+              hidden
+              ref={file}
+              type="file"
+              accept=".json"
+              onChange={async (e) => {
+                const input = e.currentTarget;
+                const upload = input.files?.[0];
+                try {
+                  if (upload && upload.size <= 250000) {
+                    const g = decodeArchitecture(
+                      JSON.parse(await upload.text()),
+                    );
+                    edit(g);
+                    const next = providers.filter((p) =>
+                      g.nodes.some((n) => n.provider === p),
+                    );
+                    if (next.length) {
+                      setEnvironment(next.join(","));
+                      if (next.length > 1) setMission("sandbox");
+                    }
+                  } else if (upload)
+                    throw new Error("Architecture exceeds 250 KB.");
+                } catch (error) {
+                  setNotice(String(error));
+                }
+                input.value = "";
+              }}
+            />
+          </div>
+          <div className="viewport">
+            <div className="plane" style={{ transform: `scale(${zoom})` }}>
+              <svg className="wires" aria-hidden="true">
+                <defs>
+                  <marker
+                    id="arrow"
+                    markerWidth="7"
+                    markerHeight="7"
+                    refX="6"
+                    refY="3"
+                    orient="auto"
+                  >
+                    <path d="M0 0 L6 3 L0 6Z" fill="#6784aa" />
+                  </marker>
+                </defs>
+                {graph.edges.map((edge) => {
+                  const a = graph.nodes.find((n) => n.id === edge.source)!;
+                  const b = graph.nodes.find((n) => n.id === edge.target)!;
+                  const key = JSON.stringify([a.id, b.id]);
+                  return (
+                    <line
+                      key={key}
+                      className={tick?.flows[key] ? "flow" : ""}
+                      x1={a.x + 76}
+                      y1={a.y + 30}
+                      x2={b.x + 76}
+                      y2={b.y + 30}
+                      markerEnd="url(#arrow)"
+                    />
+                  );
+                })}
+              </svg>
+              {graph.nodes.map((item) => (
+                <button
+                  key={item.id}
+                  className={`canvas-node ${selected === item.id ? "selected" : ""} ${tick?.health[item.id]?.down ? "down" : ""}`}
+                  style={{ left: item.x, top: item.y }}
+                  onClick={() => select(item.id)}
+                  onPointerDown={(e) => {
+                    if (locked || e.button !== 0) return;
+                    select(item.id);
+                    drag.current = {
+                      node: item,
+                      x: e.clientX,
+                      y: e.clientY,
+                      before: graph,
+                    };
+                    e.currentTarget.setPointerCapture(e.pointerId);
+                  }}
+                  onPointerMove={(e) => {
+                    const move = drag.current;
+                    if (move?.node.id !== item.id) return;
+                    setGraph({
+                      ...move.before,
+                      nodes: move.before.nodes.map((n) =>
+                        n.id !== item.id
+                          ? n
+                          : {
+                              ...n,
+                              x: Math.max(
+                                0,
+                                Math.min(
+                                  1040,
+                                  move.node.x + (e.clientX - move.x) / zoom,
+                                ),
+                              ),
+                              y: Math.max(
+                                0,
+                                Math.min(
+                                  1200,
+                                  move.node.y + (e.clientY - move.y) / zoom,
+                                ),
+                              ),
+                            },
+                      ),
+                    });
+                  }}
+                  onLostPointerCapture={() => {
+                    if (drag.current) {
+                      if (drag.current.before !== graph) {
+                        previous.current.push(drag.current.before);
+                        future.current = [];
+                      }
+                      drag.current = null;
+                    }
+                  }}
+                >
+                  <strong>{item.name}</strong>
+                  <small>
+                    {providerNames[item.provider]} · {item.zone} ·{" "}
+                    {tick?.health[item.id]?.down
+                      ? "Down"
+                      : `${tick?.health[item.id]?.replicas ?? item.replicas} repl.`}
+                  </small>
+                </button>
+              ))}
+              {!graph.nodes.length && (
+                <div className="empty">
+                  <span>◇</span>
+                  <h2>Build your first architecture</h2>
+                  <p>{mission.description}</p>
+                  <button
+                    className="primary"
+                    disabled={locked}
+                    onClick={starter}
+                  >
+                    Load starter architecture
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        </section>
+        <aside>
+          <h2>Resource inspector</h2>
+          {node ? (
+            <fieldset disabled={locked}>
+              <label>
+                Name{" "}
+                <input
+                  value={node.name}
+                  maxLength={100}
+                  onChange={(e) => update({ name: e.target.value })}
+                />
+              </label>
+              <label>
+                Region{" "}
+                <input
+                  value={node.region}
+                  maxLength={100}
+                  onChange={(e) => update({ region: e.target.value })}
+                />
+              </label>
+              <label>
+                Zone{" "}
+                <select
+                  value={node.zone}
+                  onChange={(e) => update({ zone: e.target.value })}
+                >
+                  {["a", "b", "c"].map((z) => (
+                    <option key={z}>{z}</option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Size{" "}
+                <select
+                  value={node.size}
+                  onChange={(e) => update({ size: +e.target.value })}
+                >
+                  {[1, 2, 3, 4, 5, 6, 7, 8].map((n) => (
+                    <option key={n}>{n}</option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Replicas{" "}
+                <select
+                  value={node.replicas}
+                  onChange={(e) => update({ replicas: +e.target.value })}
+                >
+                  {[1, 2, 3, 4, 5, 6, 7, 8].map((n) => (
+                    <option key={n}>{n}</option>
+                  ))}
+                </select>
+              </label>
+              {(["public", "encrypted", "backup", "autoscale"] as const).map(
+                (key) => (
+                  <label className="check" key={key}>
+                    <input
+                      type="checkbox"
+                      checked={node[key]}
+                      onChange={(e) => update({ [key]: e.target.checked })}
+                    />
+                    {
+                      {
+                        public: "Public access",
+                        encrypted: "Encryption",
+                        backup: "Backups",
+                        autoscale: "Autoscaling",
+                      }[key]
+                    }
+                  </label>
+                ),
+              )}
+              <label>
+                Connect to{" "}
+                <select
+                  value={target}
+                  onChange={(e) => setTarget(e.target.value)}
+                >
+                  <option value="">Select a resource</option>
+                  {graph.nodes
+                    .filter((n) => n.id !== node.id)
+                    .map((n) => (
+                      <option key={n.id} value={n.id}>
+                        {n.name} ({n.zone})
+                      </option>
+                    ))}
+                </select>
+              </label>
+              <button
+                disabled={!target}
+                onClick={() => {
+                  if (!canConnect(graph, node.id, target)) {
+                    setNotice(
+                      "Invalid connection. Use WAF → load balancer → compute → cache or database.",
+                    );
+                    return;
+                  }
+                  edit({
+                    ...graph,
+                    edges: [...graph.edges, { source: node.id, target }],
+                  });
+                  setNotice("");
+                  setTarget("");
+                }}
+              >
+                Connect
+              </button>
+              {graph.edges
+                .filter((e) => e.source === node.id)
+                .map((edge) => (
+                  <button
+                    key={edge.target}
+                    onClick={() =>
+                      edit({
+                        ...graph,
+                        edges: graph.edges.filter((e) => e !== edge),
+                      })
+                    }
+                  >
+                    Disconnect{" "}
+                    {graph.nodes.find((n) => n.id === edge.target)?.name}
+                  </button>
+                ))}
+              <button
+                disabled={graph.nodes.length >= 80}
+                onClick={() => {
+                  const duplicate = {
+                    ...node,
+                    id: crypto.randomUUID(),
+                    x: node.x + 25,
+                    y: node.y + 46,
+                  };
+                  edit({ ...graph, nodes: [...graph.nodes, duplicate] });
+                  select(duplicate.id);
+                }}
+              >
+                Duplicate
+              </button>
+              <button
+                onClick={() => {
+                  edit({
+                    version: 1,
+                    nodes: graph.nodes.filter((n) => n !== node),
+                    edges: graph.edges.filter(
+                      (e) => e.source !== node.id && e.target !== node.id,
+                    ),
+                  });
+                  select("");
+                }}
+              >
+                Delete
+              </button>
+            </fieldset>
+          ) : (
+            <p>
+              Select a resource to edit its configuration and connect
+              dependencies.
+            </p>
+          )}
+        </aside>
+      </main>
+      <div className="monitor">
+        <div className="monitor-head">
+          <h2>Simulation telemetry</h2>
+          <span>
+            {status} · tick {ticks.length}/{mission.duration}
+          </span>
+        </div>
+        <div className="metrics">
+          {Object.entries({
+            "Requests / sec": tick?.requests,
+            Served: tick?.success,
+            Failed: tick?.failed,
+            "P95 latency": tick?.success ? `${tick.p95} ms` : undefined,
+            Availability: score
+              ? `${(score.availability * 100).toFixed(1)}%`
+              : undefined,
+            "Virtual cost": tick?.cost.toFixed(1),
+            Filtered: tick?.blocked,
+          }).map(([label, value]) => (
+            <div key={label}>
+              <small>{label}</small>
+              <strong>{value ?? "—"}</strong>
+            </div>
+          ))}
+        </div>
+        <p role="status">
+          {notice || tick?.active.map(explain).join(" ") || mission.description}
+        </p>
+        {status === "complete" && score && (
+          <section>
+            <h2>{score.score.toLocaleString()} / 10,000</h2>
+            <p>
+              {Object.entries(score.breakdown)
+                .map(([key, value]) => `${key} ${Math.round(value * 100)}%`)
+                .join(" · ")}
+            </p>
+            <ul>
+              {score.feedback.map((t) => (
+                <li key={t}>{t}</li>
+              ))}
+            </ul>
+          </section>
+        )}
+        {history.length > 0 && (
+          <details>
+            <summary>Local mission history</summary>
+            <ul>
+              {history.map((r, i) => (
+                <li key={i}>
+                  {r.mission} · {r.score} · seed {r.seed} · {r.ticks} ticks
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
+      </div>
+    </>
+  );
+}
+createRoot(document.getElementById("root")!).render(<App />);
