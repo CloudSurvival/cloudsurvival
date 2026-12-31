@@ -40,6 +40,9 @@ import "./style.css";
 
 type Appearance = "light" | "dark";
 const appearanceKey = "cloudsurvival.appearance";
+const missionDurations = new Map(
+  missions.map(({ title, duration }) => [title, duration]),
+);
 const resourceIcons = import.meta.glob<string>("./icons/*.png", {
   eager: true,
   import: "default",
@@ -124,7 +127,7 @@ function App() {
   const [zoom, setZoom] = useState(1);
   const [ticks, setTicks] = useState<Tick[]>([]);
   const [status, setStatus] = useState<
-    "ready" | "running" | "paused" | "complete"
+    "ready" | "running" | "paused" | "stopped" | "complete"
   >("ready");
   const [history, setHistory] = useState(() => loadHistory(localStorage));
   const previous = useRef<Architecture[]>([]);
@@ -147,6 +150,7 @@ function App() {
   const tick = ticks.at(-1);
   const score = scoreRun(graph, mission, ticks);
   const locked = status !== "ready";
+  const canStop = status === "running" || status === "paused";
   function edit(next: Architecture) {
     previous.current.push(graph);
     future.current = [];
@@ -207,6 +211,12 @@ function App() {
     return () => clearTimeout(timer);
   });
   function start() {
+    if (graph.nodes.length === 0) {
+      setNotice(
+        "Add a resource or load the starter architecture before running.",
+      );
+      return;
+    }
     if (graph.nodes.some((node) => !enabled.includes(node.provider))) {
       setNotice(
         "Choose an environment that includes all resources in this architecture.",
@@ -319,7 +329,7 @@ function App() {
         </label>
         <button
           className="primary"
-          disabled={status === "complete"}
+          disabled={status === "complete" || status === "stopped"}
           onClick={() =>
             status === "ready"
               ? start()
@@ -332,7 +342,9 @@ function App() {
               ? "Pause"
               : status === "paused"
                 ? "Resume"
-                : "Run complete"}
+                : status === "stopped"
+                  ? "Run stopped"
+                  : "Run complete"}
         </button>
         <button onClick={reset} disabled={!locked}>
           Reset
@@ -361,11 +373,8 @@ function App() {
         >
           Trigger zone outage
         </button>
-        <button
-          disabled={!tick || status === "complete"}
-          onClick={() => finish(ticks)}
-        >
-          End run
+        <button disabled={!canStop} onClick={() => setStatus("stopped")}>
+          Stop run
         </button>
       </div>
       <main>
@@ -785,7 +794,11 @@ function App() {
           ))}
         </div>
         <p role="status">
-          {notice || tick?.active.map(explain).join(" ") || mission.description}
+          {status === "stopped"
+            ? "Run stopped before the final tick. No mission score was recorded. Reset to try again."
+            : notice ||
+              tick?.active.map(explain).join(" ") ||
+              mission.description}
         </p>
         {status === "complete" && score && (
           <section>
@@ -809,6 +822,10 @@ function App() {
               {history.map((r, i) => (
                 <li key={i}>
                   {r.mission} · {r.score} · seed {r.seed} · {r.ticks} ticks
+                  {r.scenarios === scenarioVersion &&
+                  r.ticks < (missionDurations.get(r.mission) ?? 0)
+                    ? " · stopped early"
+                    : ""}
                 </li>
               ))}
             </ul>

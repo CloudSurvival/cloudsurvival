@@ -24,6 +24,11 @@ try {
   const root = editor.locator("html");
   await appearance.waitFor();
   assert.equal(await root.getAttribute("data-appearance"), "light");
+  await editor.getByRole("button", { name: "Start simulation" }).click();
+  await editor
+    .getByRole("status")
+    .filter({ hasText: "Add a resource or load the starter architecture" })
+    .waitFor();
   await appearance.selectOption("dark");
   assert.equal(await root.getAttribute("data-appearance"), "dark");
   assert.equal(
@@ -117,6 +122,27 @@ try {
   await mission.getByText(/running .* tick [1-9]/).waitFor();
   await mission.getByRole("button", { name: "Pause", exact: true }).click();
   await mission.getByText(/paused .* tick/).waitFor();
+  await mission.getByRole("button", { name: "Stop run", exact: true }).click();
+  await mission.getByText(/stopped .* tick [1-9]/).waitFor();
+  await notice.filter({ hasText: "No mission score was recorded" }).waitFor();
+  assert.equal(
+    await mission.getByRole("heading", { name: /\/ 10,000$/ }).count(),
+    0,
+  );
+  await mission.reload();
+  assert.equal(
+    await mission.getByText("Local mission history", { exact: true }).count(),
+    0,
+  );
+
+  await mission
+    .getByRole("combobox", { name: /^Mission/ })
+    .selectOption("zone-outage");
+  await mission.getByRole("combobox", { name: /^Speed/ }).selectOption("10");
+  await mission.getByRole("button", { name: "Start simulation" }).click();
+  await mission.getByText(/running .* tick [1-9]/).waitFor();
+  await mission.getByRole("button", { name: "Pause", exact: true }).click();
+  await mission.getByText(/paused .* tick/).waitFor();
   assert.equal(
     await mission
       .getByRole("button", { name: "Import", exact: true })
@@ -133,6 +159,15 @@ try {
   await mission.reload();
   await mission.getByText("Local mission history", { exact: true }).click();
   await result.waitFor();
+  await mission.evaluate(() => {
+    const key = "cloudsurvival.history.v1";
+    const saved = JSON.parse(localStorage.getItem(key));
+    saved.push({ ...saved[0], ticks: 2 });
+    localStorage.setItem(key, JSON.stringify(saved));
+  });
+  await mission.reload();
+  await mission.getByText("Local mission history", { exact: true }).click();
+  await mission.getByText(/2 ticks .* stopped early/).waitFor();
   console.log("Production browser coverage passed");
 } finally {
   try {
