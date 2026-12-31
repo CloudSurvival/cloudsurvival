@@ -3,7 +3,7 @@
 | Phase                | State        | Evidence                                                                             |
 | -------------------- | ------------ | ------------------------------------------------------------------------------------ |
 | Bootstrap            | Partial      | Core feature branch, npm workspace configuration and lockfile                        |
-| Website              | Local        | Static landing page in sibling workspace directory, hosting pending                  |
+| Website              | Live         | Static landing page deployed at https://cloudsurvival.github.io/                     |
 | Game foundation      | Local        | React workspace, three providers, architecture editing, local saves and JSON export  |
 | Simulation           | Local        | Seeded requests, capacity, cache, scale-out delays, routing, latency and cost        |
 | Survival             | Local        | Three selectable missions, outage events, scoring and local history                  |
