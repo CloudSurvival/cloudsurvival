@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   catalog,
@@ -38,6 +38,35 @@ import {
 } from "../../../packages/shared-types/index.ts";
 import "./style.css";
 
+type Appearance = "light" | "dark";
+const appearanceKey = "cloudsurvival.appearance";
+const resourceIcons = import.meta.glob<string>("./icons/*.png", {
+  eager: true,
+  import: "default",
+  query: "?url",
+});
+
+function loadAppearance(): Appearance {
+  try {
+    return localStorage.getItem(appearanceKey) === "dark" ? "dark" : "light";
+  } catch {
+    return "light";
+  }
+}
+
+function ResourceIcon({ provider, kind }: Pick<Resource, "provider" | "kind">) {
+  return (
+    <img
+      className="resource-icon"
+      src={resourceIcons[`./icons/${provider}-${kind}.png`]}
+      alt=""
+      width="28"
+      height="28"
+      draggable={false}
+    />
+  );
+}
+
 const environments = [
   "aws",
   "gcp",
@@ -67,6 +96,15 @@ function resource(provider: Provider, kind: Kind, index: number): Resource {
   };
 }
 function App() {
+  const [appearance, setAppearance] = useState(loadAppearance);
+  useLayoutEffect(() => {
+    document.documentElement.dataset.appearance = appearance;
+    try {
+      localStorage.setItem(appearanceKey, appearance);
+    } catch {
+      // The setting still applies for the current session.
+    }
+  }, [appearance]);
   const [graph, setGraph] = useState(
     () => loadArchitecture(localStorage) ?? empty,
   );
@@ -217,6 +255,18 @@ function App() {
           <small>Run score</small>
           <strong>{score?.score.toLocaleString() ?? "—"}</strong>
         </div>
+        <label className="appearance">
+          Appearance
+          <select
+            value={appearance}
+            onChange={(event) =>
+              setAppearance(event.target.value === "dark" ? "dark" : "light")
+            }
+          >
+            <option value="light">Light</option>
+            <option value="dark">Dark</option>
+          </select>
+        </label>
         <span className="guest">Guest · local</span>
       </header>
       <div className="toolbar">
@@ -343,7 +393,7 @@ function App() {
                     disabled={locked}
                     onClick={() => add(provider, kind)}
                   >
-                    <span>＋</span>
+                    <ResourceIcon provider={provider} kind={kind} />
                     <span>
                       <strong>{catalog[kind].names[provider]}</strong>
                       <small>{catalog[kind].category}</small>
@@ -444,7 +494,7 @@ function App() {
                     refY="3"
                     orient="auto"
                   >
-                    <path d="M0 0 L6 3 L0 6Z" fill="#6784aa" />
+                    <path d="M0 0 L6 3 L0 6Z" fill="var(--wire)" />
                   </marker>
                 </defs>
                 {graph.edges.map((edge) => {
@@ -519,13 +569,16 @@ function App() {
                     }
                   }}
                 >
-                  <strong>{item.name}</strong>
-                  <small>
-                    {providerNames[item.provider]} · {item.zone} ·{" "}
-                    {tick?.health[item.id]?.down
-                      ? "Down"
-                      : `${tick?.health[item.id]?.replicas ?? item.replicas} repl.`}
-                  </small>
+                  <ResourceIcon provider={item.provider} kind={item.kind} />
+                  <span className="node-label">
+                    <strong>{item.name}</strong>
+                    <small>
+                      {providerNames[item.provider]} · {item.zone} ·{" "}
+                      {tick?.health[item.id]?.down
+                        ? "Down"
+                        : `${tick?.health[item.id]?.replicas ?? item.replicas} repl.`}
+                    </small>
+                  </span>
                 </button>
               ))}
               {!graph.nodes.length && (
