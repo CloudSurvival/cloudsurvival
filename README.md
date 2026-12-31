@@ -17,6 +17,8 @@ Open the URL Vite prints. Pick a mission and provider, load a starter architectu
 
 Architectures and mission history are stored in this browser. Export architecture JSON before clearing browser storage. Costs, capacities and security outcomes are teaching models.
 
+Select a resource and press **Delete** while focused in the architecture editor to remove it and its connections. **Undo** restores both.
+
 Play through the final tick to record a mission score. **Stop run** keeps the current telemetry available until you reset. Early stops saved by older builds are marked in local history.
 
 Use **Appearance** in the console header to switch between Light and Dark. The browser remembers your choice. The resource catalog and architecture canvas show provider icons for compute, databases, caches, load balancers, and WAFs. See [icon attribution](apps/web/public/third-party-icons.txt).

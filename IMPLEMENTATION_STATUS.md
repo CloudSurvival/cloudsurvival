@@ -4,7 +4,7 @@
 | -------------------- | ------------ | ------------------------------------------------------------------------------------ |
 | Bootstrap            | Partial      | Core feature branch, npm workspace configuration and lockfile                        |
 | Website              | Live         | Static landing page deployed at https://cloudsurvival.github.io/                     |
-| Game foundation      | Local        | React workspace, three providers, architecture editing, local saves and JSON export  |
+| Game foundation      | Local        | Three providers, architecture editing with keyboard deletion, local saves and export |
 | Simulation           | Local        | Seeded requests, capacity, cache, scale-out delays, routing, latency and cost        |
 | Survival             | Local        | Three selectable missions, outage events, scoring and local history                  |
 | Browser validation   | Implemented  | Playwright exercises the built Pages route, architecture round trips and outage play |

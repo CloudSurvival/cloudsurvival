@@ -141,6 +141,7 @@ function App() {
     before: Architecture;
   } | null>(null);
   const file = useRef<HTMLInputElement>(null);
+  const viewport = useRef<HTMLDivElement>(null);
   const mission =
     missionId === "sandbox"
       ? sandbox
@@ -163,6 +164,19 @@ function App() {
         item.id === selected ? { ...item, ...patch } : item,
       ),
     });
+  }
+  function deleteSelectedResource() {
+    if (locked || !node) return;
+    edit({
+      ...graph,
+      nodes: graph.nodes.filter((item) => item.id !== node.id),
+      edges: graph.edges.filter(
+        (edge) => edge.source !== node.id && edge.target !== node.id,
+      ),
+    });
+    select("");
+    setTarget("");
+    viewport.current?.focus({ preventScroll: true });
   }
   function reset() {
     engine.current = null;
@@ -377,7 +391,27 @@ function App() {
           Stop run
         </button>
       </div>
-      <main>
+      <main
+        onKeyDown={(event) => {
+          if (
+            event.key !== "Delete" ||
+            event.defaultPrevented ||
+            event.repeat ||
+            event.nativeEvent.isComposing ||
+            event.altKey ||
+            event.ctrlKey ||
+            event.metaKey ||
+            event.shiftKey ||
+            locked ||
+            !node ||
+            !(event.target instanceof HTMLElement) ||
+            event.target.closest("input, textarea, select, [contenteditable]")
+          )
+            return;
+          event.preventDefault();
+          deleteSelectedResource();
+        }}
+      >
         <aside>
           <h2>Resource catalog</h2>
           <input
@@ -400,7 +434,10 @@ function App() {
                     className="resource"
                     key={kind}
                     disabled={locked}
-                    onClick={() => add(provider, kind)}
+                    onClick={(event) => {
+                      event.currentTarget.focus();
+                      add(provider, kind);
+                    }}
                   >
                     <ResourceIcon provider={provider} kind={kind} />
                     <span>
@@ -491,7 +528,7 @@ function App() {
               }}
             />
           </div>
-          <div className="viewport">
+          <div className="viewport" ref={viewport} tabIndex={-1}>
             <div className="plane" style={{ transform: `scale(${zoom})` }}>
               <svg className="wires" aria-hidden="true">
                 <defs>
@@ -528,7 +565,10 @@ function App() {
                   key={item.id}
                   className={`canvas-node ${selected === item.id ? "selected" : ""} ${tick?.health[item.id]?.down ? "down" : ""}`}
                   style={{ left: item.x, top: item.y }}
-                  onClick={() => select(item.id)}
+                  onClick={(event) => {
+                    event.currentTarget.focus({ preventScroll: true });
+                    select(item.id);
+                  }}
                   onPointerDown={(e) => {
                     if (locked || e.button !== 0) return;
                     select(item.id);
@@ -746,16 +786,9 @@ function App() {
                 Duplicate
               </button>
               <button
-                onClick={() => {
-                  edit({
-                    version: 1,
-                    nodes: graph.nodes.filter((n) => n !== node),
-                    edges: graph.edges.filter(
-                      (e) => e.source !== node.id && e.target !== node.id,
-                    ),
-                  });
-                  select("");
-                }}
+                aria-keyshortcuts="Delete"
+                title="Delete selected resource (Delete)"
+                onClick={deleteSelectedResource}
               >
                 Delete
               </button>
