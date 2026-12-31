@@ -20,11 +20,43 @@ try {
 
   const editor = await browser.newPage();
   await editor.goto(url);
+  const appearance = editor.getByRole("combobox", { name: /^Appearance/ });
+  const root = editor.locator("html");
+  await appearance.waitFor();
+  assert.equal(await root.getAttribute("data-appearance"), "light");
+  await appearance.selectOption("dark");
+  assert.equal(await root.getAttribute("data-appearance"), "dark");
+  assert.equal(
+    await root.evaluate((element) => getComputedStyle(element).colorScheme),
+    "dark",
+  );
+  await editor.reload();
+  assert.equal(await appearance.inputValue(), "dark");
+  await appearance.selectOption("light");
+  assert.equal(await root.getAttribute("data-appearance"), "light");
+
+  const environment = editor.getByRole("combobox", { name: /^Environment/ });
+  await environment.selectOption("aws,gcp,azure");
+  const catalogIcons = editor.locator(".resource .resource-icon");
+  assert.equal(await catalogIcons.count(), 15);
+  assert.equal(
+    await catalogIcons.evaluateAll(async (icons) => {
+      await Promise.all(icons.map((icon) => icon.decode()));
+      return new Set(icons.map((icon) => icon.currentSrc)).size;
+    }),
+    15,
+  );
+  await environment.selectOption("aws");
   await editor
     .getByRole("button", { name: "Load starter architecture" })
     .click();
   await editor.locator(".canvas-node").nth(2).waitFor();
   assert.equal(await editor.locator(".canvas-node").count(), 3);
+  const canvasIcons = editor.locator(".canvas-node .resource-icon");
+  assert.equal(await canvasIcons.count(), 3);
+  await canvasIcons.evaluateAll((icons) =>
+    Promise.all(icons.map((icon) => icon.decode())),
+  );
 
   const downloadEvent = editor.waitForEvent("download");
   await editor.getByRole("button", { name: "Export", exact: true }).click();
