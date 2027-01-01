@@ -42,18 +42,59 @@ try {
 
   const environment = editor.getByRole("combobox", { name: /^Environment/ });
   await environment.selectOption("aws,gcp,azure");
-  const catalogIcons = editor.locator(".resource .resource-icon");
-  assert.equal(await catalogIcons.count(), 15);
-  assert.equal(
-    await catalogIcons.evaluateAll(async (icons) => {
-      await Promise.all(icons.map((icon) => icon.decode()));
-      return new Set(icons.map((icon) => icon.currentSrc)).size;
-    }),
-    15,
-  );
+  const cloud = editor.getByRole("combobox", { name: "Catalog cloud" });
+  const category = editor.getByRole("combobox", { name: "Category" });
+  for (const provider of ["aws", "gcp", "azure"]) {
+    await cloud.selectOption(provider);
+    await category.selectOption("Simulation services");
+    const icons = editor.locator(".resource .resource-icon");
+    assert.equal(await icons.count(), 5);
+    await icons.evaluateAll((items) =>
+      Promise.all(items.map((icon) => icon.decode())),
+    );
+    await category.selectOption("Network layers");
+    const networkIcons = editor.locator(".resource .resource-icon");
+    assert.equal(await networkIcons.count(), 2);
+    await networkIcons.evaluateAll((items) =>
+      Promise.all(items.map((icon) => icon.decode())),
+    );
+  }
+
+  const diagram = await browser.newPage();
+  await diagram.goto(url);
+  const search = diagram.getByRole("textbox", { name: "Search resources" });
+  await search.fill("no matching service 123");
+  await diagram.getByText("No matching resources.").waitFor();
+  await search.fill("vpc");
+  await diagram
+    .getByRole("button", { name: "VPC Network layers", exact: true })
+    .click();
+  await search.fill("subnet");
+  await diagram
+    .getByRole("button", { name: "Subnet Network layers", exact: true })
+    .click();
+  await search.fill("EC2");
+  await diagram
+    .getByRole("button", { name: "EC2 Simulation services", exact: true })
+    .click();
+  const layer = diagram.getByRole("combobox", { name: "Network layer" });
+  assert.equal(await layer.locator("option:checked").textContent(), "Subnet");
+  assert.equal(await diagram.locator(".network-frame").count(), 2);
+  await diagram.getByRole("button", { name: /Subnet AWS/ }).click();
+  await diagram.keyboard.press("Delete");
+  await diagram.getByRole("button", { name: /EC2 AWS/ }).click();
+  assert.equal(await layer.locator("option:checked").textContent(), "VPC");
+  await diagram.reload();
+  await diagram.getByRole("button", { name: /EC2 AWS/ }).click();
+  assert.equal(await layer.locator("option:checked").textContent(), "VPC");
+  await diagram.close();
+
   await environment.selectOption("aws");
+  await category.selectOption("Simulation services");
   const canvasNodes = editor.locator(".canvas-node");
-  await editor.locator(".resource").filter({ hasText: "EC2" }).click();
+  await editor
+    .getByRole("button", { name: "EC2 Simulation services", exact: true })
+    .click();
   await canvasNodes.first().waitFor();
   await editor.keyboard.press("Delete");
   await canvasNodes.first().waitFor({ state: "detached" });

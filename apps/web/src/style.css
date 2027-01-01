@@ -329,3 +329,33 @@ select:focus-visible {
     display: none;
   }
 }
+
+.palette label {
+  display: grid;
+  gap: 4px;
+}
+.palette input,
+.palette label {
+  margin-bottom: 8px;
+}
+.catalog-count {
+  margin: 6px 0;
+}
+.catalog-results {
+  max-height: 405px;
+  overflow: auto;
+}
+.resource span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.network-frame {
+  position: absolute;
+  border: 2px solid var(--focus);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--focus) 7%, transparent);
+  pointer-events: none;
+}
+.network-frame.subnet {
+  border-style: dashed;
+}

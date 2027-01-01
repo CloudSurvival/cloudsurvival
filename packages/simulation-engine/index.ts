@@ -23,27 +23,31 @@ export function createSimulation(
   mission: Mission,
   seed: number,
 ) {
+  const services = graph.nodes.flatMap((node) =>
+    node.kind === "diagram" ? [] : [{ ...node, kind: node.kind }],
+  );
   let tick = 0;
   let rng = seed >>> 0;
   const random = () => {
     rng = (Math.imul(rng, 1664525) + 1013904223) >>> 0;
     return rng / 4294967296;
   };
-  const nodes = new Map(graph.nodes.map((node) => [node.id, node]));
-  const targets = new Map(graph.nodes.map((node) => [node.id, [] as string[]]));
-  const ingress = graph.nodes.filter(
+  const nodes = new Map(services.map((node) => [node.id, node]));
+  const targets = new Map(services.map((node) => [node.id, [] as string[]]));
+  const ingress = services.filter(
     (node) =>
       node.public &&
       ["waf", "gateway", "compute"].includes(node.kind) &&
       !graph.edges.some((edge) => edge.target === node.id),
   );
   const scaling = new Map(
-    graph.nodes.map((node) => [
+    services.map((node) => [
       node.id,
       { replicas: node.replicas, hot: 0, cold: 0 },
     ]),
   );
-  for (const edge of graph.edges) targets.get(edge.source)?.push(edge.target);
+  for (const edge of graph.edges)
+    if (nodes.has(edge.target)) targets.get(edge.source)?.push(edge.target);
 
   return {
     next(extra: Incident[] = []): Tick {
@@ -62,7 +66,7 @@ export function createSimulation(
         : 0;
       const usage = new Map<string, number>();
       const capacities = new Map(
-        graph.nodes.map((node) => {
+        services.map((node) => {
           const derating = active.some(
             (event) => event.type === "overload" && event.target === node.id,
           )
@@ -80,9 +84,7 @@ export function createSimulation(
         }),
       );
       const down = new Set(
-        graph.nodes
-          .filter((node) => isDown(node, active))
-          .map((node) => node.id),
+        services.filter((node) => isDown(node, active)).map((node) => node.id),
       );
       const latencies: number[] = [];
       const flows: Record<string, number> = Object.create(null);
@@ -133,7 +135,7 @@ export function createSimulation(
       latencies.sort((a, b) => a - b);
       let cost = egress * 0.015;
       const health: Tick["health"] = Object.create(null);
-      for (const node of graph.nodes) {
+      for (const node of services) {
         const scale = scaling.get(node.id)!;
         const utilization =
           (usage.get(node.id) ?? 0) / capacities.get(node.id)!;

@@ -1,3 +1,4 @@
+import { hasIcon, networkIcons } from "../catalog-loader/index.ts";
 import {
   kinds,
   providers,
@@ -11,6 +12,7 @@ const outgoing: Record<Kind, Kind[]> = {
   compute: ["cache", "database"],
   cache: ["database"],
   database: [],
+  diagram: [],
 };
 export function canConnect(
   graph: Architecture,
@@ -44,7 +46,7 @@ export function decodeArchitecture(value: unknown): Architecture {
   for (const node of graph.nodes as Resource[]) {
     if (
       !node ||
-      !kinds.includes(node.kind) ||
+      (node.kind !== "diagram" && !kinds.some((kind) => kind === node.kind)) ||
       !providers.includes(node.provider) ||
       ![node.id, node.name, node.zone, node.region].every(
         (text) =>
@@ -62,7 +64,22 @@ export function decodeArchitecture(value: unknown): Architecture {
       )
     )
       throw new Error("Invalid resource configuration.");
+    if (
+      (node.kind === "diagram"
+        ? typeof node.icon !== "string" || !hasIcon(node.provider, node.icon)
+        : node.icon !== undefined || node.frame !== undefined) ||
+      (node.frame !== undefined &&
+        ((node.frame !== "network" && node.frame !== "subnet") ||
+          networkIcons[node.provider][node.frame] !== node.icon))
+    )
+      throw new Error("Invalid diagram icon or network layer.");
     ids.add(node.id);
+  }
+  for (const node of graph.nodes) {
+    if (node.parent === undefined) continue;
+    const parent = graph.nodes.find(({ id }) => id === node.parent);
+    if (!parent || !canContain(parent, node))
+      throw new Error("Invalid network layer membership.");
   }
   const validated: Architecture = { version: 1, nodes: graph.nodes, edges: [] };
   for (const edge of graph.edges) {
@@ -71,4 +88,12 @@ export function decodeArchitecture(value: unknown): Architecture {
     validated.edges.push({ source: edge.source, target: edge.target });
   }
   return validated;
+}
+
+export function canContain(parent: Resource, child: Resource) {
+  return (
+    parent.provider === child.provider &&
+    ((parent.frame === "network" && child.frame !== "network") ||
+      (parent.frame === "subnet" && child.frame === undefined))
+  );
 }

@@ -7,7 +7,9 @@ export const kinds = [
   "cache",
   "waf",
 ] as const;
-export type Kind = (typeof kinds)[number];
+export type SimulatedKind = (typeof kinds)[number];
+export type Kind = SimulatedKind | "diagram";
+export type Frame = "network" | "subnet";
 export interface Resource {
   id: string;
   kind: Kind;
@@ -23,6 +25,9 @@ export interface Resource {
   encrypted: boolean;
   public: boolean;
   backup: boolean;
+  icon?: string;
+  frame?: Frame;
+  parent?: string;
 }
 export interface Architecture {
   version: 1;

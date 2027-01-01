@@ -35,3 +35,9 @@ npm run test:e2e
 ```
 
 The build writes to apps/web/dist and uses the /cloudsurvival/ Pages prefix. The browser tests serve that build and cover architecture import and export, outage telemetry, and local persistence. Select GitHub Actions as the Pages source before publishing from main. See [implementation status](IMPLEMENTATION_STATUS.md) for coverage and limitations.
+
+## Resource catalog and network layers
+
+Choose an **Environment**, then use **Catalog cloud**, **Category**, or **Search resources** to browse AWS, Google Cloud, and Azure. Select **Network layers** to add a VPC, virtual network, or subnet. With a network or subnet selected, add resources from the same cloud to place them inside it. Use **Network layer** in the inspector to move an existing resource into a frame. Move the frame by dragging its title card. Deleting a frame preserves its contents.
+
+Use **Simulation services** for resources that participate in mission traffic, cost, and scoring. The bundled service icons and network frames support architecture diagrams. The palette covers the pinned icon collection, whose coverage varies by provider.

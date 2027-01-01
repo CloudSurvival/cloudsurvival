@@ -90,3 +90,41 @@ it("delays scale-out by three saturated ticks", () => {
     Array.from({ length: 4 }, () => engine.next().health.app.replicas),
   ).toEqual([1, 1, 1, 2]);
 });
+it("preserves simulation and scoring with a nested diagram", () => {
+  const diagram = {
+    ...graph,
+    nodes: [
+      ...graph.nodes.map((resource) =>
+        resource.id === "app" ? { ...resource, parent: "subnet" } : resource,
+      ),
+      { ...node("diagram", "vpc"), frame: "network", icon: "network/vpc" },
+      {
+        ...node("diagram", "subnet"),
+        frame: "subnet",
+        icon: "network/private-subnet",
+        parent: "vpc",
+      },
+      {
+        ...node("diagram", "logs"),
+        icon: "management/cloudwatch",
+        parent: "subnet",
+      },
+    ],
+  };
+  const decoded = decodeArchitecture(JSON.parse(JSON.stringify(diagram)));
+  expect(decoded).toEqual(diagram);
+  const base = createSimulation(graph, missions[0], 42).next();
+  const layered = createSimulation(decoded, missions[0], 42).next();
+  expect(layered).toEqual(base);
+  expect(scoreRun(decoded, missions[0], [layered])).toEqual(
+    scoreRun(graph, missions[0], [base]),
+  );
+  expect(() =>
+    decodeArchitecture({
+      ...diagram,
+      nodes: diagram.nodes.map((resource) =>
+        resource.id === "vpc" ? { ...resource, parent: "subnet" } : resource,
+      ),
+    }),
+  ).toThrow("Invalid network layer membership");
+});
