@@ -31,14 +31,14 @@ export const missions: Mission[] = [
     id: "zone-outage",
     title: "Survive the Outage",
     description:
-      "Keep serving requests when zone a fails. Put redundant compute and data paths in zone b.",
+      "Keep serving requests when zone a fails in your first ingress region. Put redundant compute and data paths in zone b.",
     duration: 30,
     budget: 180,
     traffic: 50,
     profile: "steady",
     availability: 0.99,
     latency: 115,
-    incidents: [{ type: "zone", target: "a", start: 9, duration: 9 }],
+    incidents: [{ type: "mission-zone", target: "a", start: 9, duration: 9 }],
   },
 ];
 export const sandbox: Mission = {

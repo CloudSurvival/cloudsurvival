@@ -34,8 +34,10 @@ export interface Architecture {
   nodes: Resource[];
   edges: { source: string; target: string }[];
 }
+export type ZoneScope = Pick<Resource, "provider" | "region" | "zone">;
 export type Incident =
-  | { type: "zone" | "region"; target: string; start: number; duration: number }
+  | { type: "zone"; target: ZoneScope; start: number; duration: number }
+  | { type: "region"; target: string; start: number; duration: number }
   | {
       type: "failure" | "overload";
       target: string;
@@ -53,5 +55,8 @@ export interface Mission {
   profile: "growth" | "spike" | "steady";
   availability: number;
   latency: number;
-  incidents: Incident[];
+  incidents: (
+    | Incident
+    | { type: "mission-zone"; target: string; start: number; duration: number }
+  )[];
 }
