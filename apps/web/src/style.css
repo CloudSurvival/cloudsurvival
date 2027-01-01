@@ -359,3 +359,40 @@ select:focus-visible {
 .network-frame.subnet {
   border-style: dashed;
 }
+
+.editor-panels,
+.inspect-selection {
+  display: none;
+}
+@media (max-width: 930px) {
+  .editor-panels {
+    display: flex;
+    position: sticky;
+    top: 0;
+    z-index: 3;
+    gap: 8px;
+    padding: 8px 12px;
+    background: var(--surface);
+    border-bottom: 1px solid var(--divider);
+  }
+  .editor-panels button {
+    flex: 1;
+    min-height: 44px;
+  }
+  .editor-panels button[aria-pressed="true"] {
+    background: var(--primary);
+    color: #fff;
+  }
+  .inspect-selection {
+    display: inline-block;
+  }
+  main {
+    display: block;
+    min-height: 0;
+  }
+  main[data-panel="catalog"] > :not(#editor-catalog),
+  main[data-panel="canvas"] > :not(#editor-canvas),
+  main[data-panel="inspector"] > :not(#editor-inspector) {
+    display: none;
+  }
+}
