@@ -28,7 +28,7 @@ import {
   saveResult,
 } from "../../../packages/persistence/index.ts";
 import { scoreRun } from "../../../packages/scoring-engine/index.ts";
-import { explain } from "../../../packages/incident-engine/index.ts";
+import { explain, zoneLabel } from "../../../packages/incident-engine/index.ts";
 import {
   providers,
   type Architecture,
@@ -36,6 +36,7 @@ import {
   type Provider,
   type SimulatedKind,
   type Incident,
+  type ZoneScope,
 } from "../../../packages/shared-types/index.ts";
 import { ResourceIcon, ResourcePalette } from "./resource-palette.tsx";
 import {
@@ -151,6 +152,18 @@ function App() {
   const score = scoreRun(graph, mission, ticks);
   const locked = status !== "ready";
   const canStop = status === "running" || status === "paused";
+  const zoneTargets = new Map<string, ZoneScope>();
+  for (const { kind, provider, region, zone } of graph.nodes) {
+    if (kind !== "diagram") {
+      const scope = { provider, region, zone };
+      zoneTargets.set(JSON.stringify(scope), scope);
+    }
+  }
+  const [zoneSelection, setZoneSelection] = useState("");
+  const zoneKey = zoneTargets.has(zoneSelection)
+    ? zoneSelection
+    : (zoneTargets.keys().next().value ?? "");
+  const zoneTarget = zoneTargets.get(zoneKey);
   function edit(next: Architecture) {
     previous.current.push(graph);
     future.current = [];
@@ -393,16 +406,32 @@ function App() {
             ))}
           </select>
         </label>
+        <label>
+          Outage target{" "}
+          <select
+            value={zoneKey}
+            disabled={!zoneTargets.size}
+            onChange={(event) => setZoneSelection(event.target.value)}
+          >
+            {!zoneTargets.size && <option value="">No resource zones</option>}
+            {[...zoneTargets].map(([key, scope]) => (
+              <option key={key} value={key}>
+                {zoneLabel(scope)}
+              </option>
+            ))}
+          </select>
+        </label>
         <button
-          disabled={status !== "running" && status !== "paused"}
-          onClick={() =>
-            incidents.current.push({
-              type: "zone",
-              target: node?.zone ?? "a",
-              start: ticks.length,
-              duration: 6,
-            })
-          }
+          disabled={!canStop || !zoneTarget}
+          onClick={() => {
+            if (zoneTarget)
+              incidents.current.push({
+                type: "zone",
+                target: zoneTarget,
+                start: ticks.length,
+                duration: 6,
+              });
+          }}
         >
           Trigger zone outage
         </button>

@@ -40,6 +40,23 @@ export function createSimulation(
       ["waf", "gateway", "compute"].includes(node.kind) &&
       !graph.edges.some((edge) => edge.target === node.id),
   );
+  const anchor = ingress[0] ?? services[0];
+  const scheduled = mission.incidents.flatMap((event): Incident[] => {
+    if (event.type !== "mission-zone") return [event];
+    if (!anchor) return [];
+    return [
+      {
+        type: "zone",
+        target: {
+          provider: anchor.provider,
+          region: anchor.region,
+          zone: event.target,
+        },
+        start: event.start,
+        duration: event.duration,
+      },
+    ];
+  });
   const scaling = new Map(
     services.map((node) => [
       node.id,
@@ -51,7 +68,7 @@ export function createSimulation(
 
   return {
     next(extra: Incident[] = []): Tick {
-      const active = activeAt([...mission.incidents, ...extra], tick);
+      const active = activeAt([...scheduled, ...extra], tick);
       const factor =
         mission.profile === "growth"
           ? 1 + (tick / mission.duration) * 1.4

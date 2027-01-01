@@ -217,7 +217,9 @@ try {
     true,
   );
   await mission.getByRole("button", { name: "Resume", exact: true }).click();
-  await notice.filter({ hasText: "Zone a unavailable." }).waitFor();
+  await notice
+    .filter({ hasText: "Zone a unavailable in AWS us-east-1." })
+    .waitFor();
   await mission.getByText(/complete .* tick 30\/30/).waitFor();
   await mission.getByRole("heading", { name: /\/ 10,000$/ }).waitFor();
   await mission.getByText("Local mission history", { exact: true }).click();
