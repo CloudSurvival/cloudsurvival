@@ -296,6 +296,21 @@ aside select {
 .metrics strong {
   font-size: 21px;
 }
+.run-summary {
+  margin-block: 16px;
+}
+.run-summary dl {
+  display: grid;
+  grid-template-columns: minmax(0, 12rem) minmax(0, 1fr);
+  gap: 6px 12px;
+}
+.run-summary dt {
+  font-weight: 650;
+}
+.run-summary dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
 button:focus-visible,
 input:focus-visible,
 select:focus-visible {
@@ -358,20 +373,4 @@ select:focus-visible {
 }
 .network-frame.subnet {
   border-style: dashed;
-}
-
-.run-summary {
-  margin-block: 16px;
-}
-.run-summary dl {
-  display: grid;
-  grid-template-columns: minmax(0, 12rem) minmax(0, 1fr);
-  gap: 6px 12px;
-}
-.run-summary dt {
-  font-weight: 650;
-}
-.run-summary dd {
-  margin: 0;
-  overflow-wrap: anywhere;
 }
