@@ -5,6 +5,7 @@ import {
   catalogVersion,
   providerNames,
   regions,
+  type CatalogEntry,
 } from "../../../packages/catalog-loader/index.ts";
 import {
   missions,
@@ -17,6 +18,7 @@ import {
 } from "../../../packages/simulation-engine/index.ts";
 import {
   canConnect,
+  canContain,
   decodeArchitecture,
 } from "../../../packages/architecture-validator/index.ts";
 import {
@@ -28,14 +30,20 @@ import {
 import { scoreRun } from "../../../packages/scoring-engine/index.ts";
 import { explain } from "../../../packages/incident-engine/index.ts";
 import {
-  kinds,
   providers,
   type Architecture,
   type Resource,
   type Provider,
-  type Kind,
+  type SimulatedKind,
   type Incident,
 } from "../../../packages/shared-types/index.ts";
+import { ResourceIcon, ResourcePalette } from "./resource-palette.tsx";
+import {
+  frameBounds,
+  moveResource,
+  placeInFrame,
+  placeOnCanvas,
+} from "./diagram-layout.ts";
 import "./style.css";
 
 type Appearance = "light" | "dark";
@@ -43,31 +51,12 @@ const appearanceKey = "cloudsurvival.appearance";
 const missionDurations = new Map(
   missions.map(({ title, duration }) => [title, duration]),
 );
-const resourceIcons = import.meta.glob<string>("./icons/*.png", {
-  eager: true,
-  import: "default",
-  query: "?url",
-});
-
 function loadAppearance(): Appearance {
   try {
     return localStorage.getItem(appearanceKey) === "dark" ? "dark" : "light";
   } catch {
     return "light";
   }
-}
-
-function ResourceIcon({ provider, kind }: Pick<Resource, "provider" | "kind">) {
-  return (
-    <img
-      className="resource-icon"
-      src={resourceIcons[`./icons/${provider}-${kind}.png`]}
-      alt=""
-      width="28"
-      height="28"
-      draggable={false}
-    />
-  );
 }
 
 const environments = [
@@ -80,12 +69,17 @@ const environments = [
   "aws,gcp,azure",
 ];
 const empty: Architecture = { version: 1, nodes: [], edges: [] };
-function resource(provider: Provider, kind: Kind, index: number): Resource {
+function resource(
+  provider: Provider,
+  kind: SimulatedKind | "diagram",
+  index: number,
+): Resource {
   return {
     id: crypto.randomUUID(),
     kind,
     provider,
-    name: catalog[kind].names[provider],
+    name:
+      kind === "diagram" ? "Diagram resource" : catalog[kind].names[provider],
     region: regions[provider],
     zone: "a",
     x: 50 + (index % 3) * 196,
@@ -120,7 +114,6 @@ function App() {
   const [missionId, setMission] = useState("startup");
   const [selected, select] = useState("");
   const [target, setTarget] = useState("");
-  const [search, setSearch] = useState("");
   const [notice, setNotice] = useState("");
   const [seed, setSeed] = useState(42);
   const [speed, setSpeed] = useState(2);
@@ -148,6 +141,12 @@ function App() {
       : missions.find((item) => item.id === missionId)!;
   const enabled = environment.split(",") as Provider[];
   const node = graph.nodes.find((item) => item.id === selected);
+  const frames = graph.nodes
+    .filter((item) => item.frame)
+    .map((item) => ({
+      item,
+      bounds: frameBounds(item, graph.nodes),
+    }));
   const tick = ticks.at(-1);
   const score = scoreRun(graph, mission, ticks);
   const locked = status !== "ready";
@@ -169,7 +168,11 @@ function App() {
     if (locked || !node) return;
     edit({
       ...graph,
-      nodes: graph.nodes.filter((item) => item.id !== node.id),
+      nodes: graph.nodes
+        .filter((item) => item.id !== node.id)
+        .map((item) =>
+          item.parent === node.id ? { ...item, parent: node.parent } : item,
+        ),
       edges: graph.edges.filter(
         (edge) => edge.source !== node.id && edge.target !== node.id,
       ),
@@ -225,7 +228,7 @@ function App() {
     return () => clearTimeout(timer);
   });
   function start() {
-    if (graph.nodes.length === 0) {
+    if (!graph.nodes.some((node) => node.kind !== "diagram")) {
       setNotice(
         "Add a resource or load the starter architecture before running.",
       );
@@ -241,10 +244,26 @@ function App() {
     engine.current = createSimulation(graph, mission, seed);
     setStatus("running");
   }
-  function add(provider: Provider, kind: Kind) {
+  function add(provider: Provider, entry: CatalogEntry) {
     if (locked || graph.nodes.length >= 80) return;
-    const item = resource(provider, kind, graph.nodes.length);
-    edit({ ...graph, nodes: [...graph.nodes, item] });
+    const item = resource(provider, entry.kind, graph.nodes.length);
+    item.name = entry.name;
+    item.icon = entry.icon;
+    item.frame = entry.frame;
+    const nodes = [...graph.nodes, item];
+    const selectedFrame = node?.frame
+      ? node
+      : nodes.find(({ id }) => id === node?.parent);
+    const parent =
+      selectedFrame && canContain(selectedFrame, item)
+        ? selectedFrame
+        : undefined;
+    edit({
+      ...graph,
+      nodes: parent
+        ? placeInFrame(nodes, item, parent)
+        : [...graph.nodes, placeOnCanvas(graph.nodes, item)],
+    });
     select(item.id);
   }
   function starter() {
@@ -412,43 +431,11 @@ function App() {
           deleteSelectedResource();
         }}
       >
-        <aside>
-          <h2>Resource catalog</h2>
-          <input
-            aria-label="Search resources"
-            placeholder="Search resources…"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
-          {enabled.map((provider) => (
-            <section key={provider}>
-              <h3>{providerNames[provider]}</h3>
-              {kinds
-                .filter((k) =>
-                  `${catalog[k].names[provider]} ${catalog[k].category}`
-                    .toLowerCase()
-                    .includes(search.toLowerCase()),
-                )
-                .map((kind) => (
-                  <button
-                    className="resource"
-                    key={kind}
-                    disabled={locked}
-                    onClick={(event) => {
-                      event.currentTarget.focus();
-                      add(provider, kind);
-                    }}
-                  >
-                    <ResourceIcon provider={provider} kind={kind} />
-                    <span>
-                      <strong>{catalog[kind].names[provider]}</strong>
-                      <small>{catalog[kind].category}</small>
-                    </span>
-                  </button>
-                ))}
-            </section>
-          ))}
-        </aside>
+        <ResourcePalette
+          enabled={enabled}
+          disabled={locked || graph.nodes.length >= 80}
+          add={add}
+        />
         <section className="workspace">
           <div className="canvas-bar">
             <strong>Architecture canvas</strong>
@@ -529,7 +516,35 @@ function App() {
             />
           </div>
           <div className="viewport" ref={viewport} tabIndex={-1}>
-            <div className="plane" style={{ transform: `scale(${zoom})` }}>
+            <div
+              className="plane"
+              style={{
+                transform: `scale(${zoom})`,
+                width: Math.max(
+                  1200,
+                  ...graph.nodes.map(({ x }) => x + 180),
+                  ...frames.map(({ bounds }) => bounds.right + 20),
+                ),
+                height: Math.max(
+                  1400,
+                  ...graph.nodes.map(({ y }) => y + 100),
+                  ...frames.map(({ bounds }) => bounds.bottom + 20),
+                ),
+              }}
+            >
+              {frames.map(({ item, bounds }) => (
+                <div
+                  key={item.id}
+                  aria-hidden="true"
+                  className={`network-frame ${item.frame}`}
+                  style={{
+                    left: bounds.left,
+                    top: bounds.top,
+                    width: bounds.right - bounds.left,
+                    height: bounds.bottom - bounds.top,
+                  }}
+                />
+              ))}
               <svg className="wires" aria-hidden="true">
                 <defs>
                   <marker
@@ -585,26 +600,11 @@ function App() {
                     if (move?.node.id !== item.id) return;
                     setGraph({
                       ...move.before,
-                      nodes: move.before.nodes.map((n) =>
-                        n.id !== item.id
-                          ? n
-                          : {
-                              ...n,
-                              x: Math.max(
-                                0,
-                                Math.min(
-                                  1040,
-                                  move.node.x + (e.clientX - move.x) / zoom,
-                                ),
-                              ),
-                              y: Math.max(
-                                0,
-                                Math.min(
-                                  1200,
-                                  move.node.y + (e.clientY - move.y) / zoom,
-                                ),
-                              ),
-                            },
+                      nodes: moveResource(
+                        move.before.nodes,
+                        item,
+                        (e.clientX - move.x) / zoom,
+                        (e.clientY - move.y) / zoom,
                       ),
                     });
                   }}
@@ -618,14 +618,26 @@ function App() {
                     }
                   }}
                 >
-                  <ResourceIcon provider={item.provider} kind={item.kind} />
+                  <ResourceIcon
+                    provider={item.provider}
+                    kind={item.kind}
+                    icon={item.icon}
+                  />
                   <span className="node-label">
                     <strong>{item.name}</strong>
                     <small>
-                      {providerNames[item.provider]} · {item.zone} ·{" "}
-                      {tick?.health[item.id]?.down
-                        ? "Down"
-                        : `${tick?.health[item.id]?.replicas ?? item.replicas} repl.`}
+                      {providerNames[item.provider]} ·{" "}
+                      {item.kind === "diagram"
+                        ? item.frame === "network"
+                          ? "Network"
+                          : item.frame === "subnet"
+                            ? "Subnet"
+                            : "Diagram"
+                        : `${item.zone} · `}
+                      {item.kind !== "diagram" &&
+                        (tick?.health[item.id]?.down
+                          ? "Down"
+                          : `${tick?.health[item.id]?.replicas ?? item.replicas} repl.`)}
                     </small>
                   </span>
                 </button>
@@ -659,117 +671,149 @@ function App() {
                   onChange={(e) => update({ name: e.target.value })}
                 />
               </label>
-              <label>
-                Region{" "}
-                <input
-                  value={node.region}
-                  maxLength={100}
-                  onChange={(e) => update({ region: e.target.value })}
-                />
-              </label>
-              <label>
-                Zone{" "}
-                <select
-                  value={node.zone}
-                  onChange={(e) => update({ zone: e.target.value })}
-                >
-                  {["a", "b", "c"].map((z) => (
-                    <option key={z}>{z}</option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                Size{" "}
-                <select
-                  value={node.size}
-                  onChange={(e) => update({ size: +e.target.value })}
-                >
-                  {[1, 2, 3, 4, 5, 6, 7, 8].map((n) => (
-                    <option key={n}>{n}</option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                Replicas{" "}
-                <select
-                  value={node.replicas}
-                  onChange={(e) => update({ replicas: +e.target.value })}
-                >
-                  {[1, 2, 3, 4, 5, 6, 7, 8].map((n) => (
-                    <option key={n}>{n}</option>
-                  ))}
-                </select>
-              </label>
-              {(["public", "encrypted", "backup", "autoscale"] as const).map(
-                (key) => (
-                  <label className="check" key={key}>
-                    <input
-                      type="checkbox"
-                      checked={node[key]}
-                      onChange={(e) => update({ [key]: e.target.checked })}
-                    />
-                    {
-                      {
-                        public: "Public access",
-                        encrypted: "Encryption",
-                        backup: "Backups",
-                        autoscale: "Autoscaling",
-                      }[key]
-                    }
-                  </label>
-                ),
+              {node.frame !== "network" && (
+                <label>
+                  Network layer
+                  <select
+                    value={node.parent ?? ""}
+                    onChange={(event) => {
+                      const parent = graph.nodes.find(
+                        ({ id }) => id === event.target.value,
+                      );
+                      if (parent)
+                        edit({
+                          ...graph,
+                          nodes: placeInFrame(graph.nodes, node, parent),
+                        });
+                      else update({ parent: undefined });
+                    }}
+                  >
+                    <option value="">Outside network layers</option>
+                    {graph.nodes
+                      .filter((item) => canContain(item, node))
+                      .map((item) => (
+                        <option key={item.id} value={item.id}>
+                          {item.name}
+                        </option>
+                      ))}
+                  </select>
+                </label>
               )}
-              <label>
-                Connect to{" "}
-                <select
-                  value={target}
-                  onChange={(e) => setTarget(e.target.value)}
-                >
-                  <option value="">Select a resource</option>
-                  {graph.nodes
-                    .filter((n) => n.id !== node.id)
-                    .map((n) => (
-                      <option key={n.id} value={n.id}>
-                        {n.name} ({n.zone})
-                      </option>
-                    ))}
-                </select>
-              </label>
-              <button
-                disabled={!target}
-                onClick={() => {
-                  if (!canConnect(graph, node.id, target)) {
-                    setNotice(
-                      "Invalid connection. Use WAF → load balancer → compute → cache or database.",
-                    );
-                    return;
-                  }
-                  edit({
-                    ...graph,
-                    edges: [...graph.edges, { source: node.id, target }],
-                  });
-                  setNotice("");
-                  setTarget("");
-                }}
-              >
-                Connect
-              </button>
-              {graph.edges
-                .filter((e) => e.source === node.id)
-                .map((edge) => (
+              {node.kind !== "diagram" && (
+                <>
+                  <label>
+                    Region{" "}
+                    <input
+                      value={node.region}
+                      maxLength={100}
+                      onChange={(e) => update({ region: e.target.value })}
+                    />
+                  </label>
+                  <label>
+                    Zone{" "}
+                    <select
+                      value={node.zone}
+                      onChange={(e) => update({ zone: e.target.value })}
+                    >
+                      {["a", "b", "c"].map((z) => (
+                        <option key={z}>{z}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    Size{" "}
+                    <select
+                      value={node.size}
+                      onChange={(e) => update({ size: +e.target.value })}
+                    >
+                      {[1, 2, 3, 4, 5, 6, 7, 8].map((n) => (
+                        <option key={n}>{n}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    Replicas{" "}
+                    <select
+                      value={node.replicas}
+                      onChange={(e) => update({ replicas: +e.target.value })}
+                    >
+                      {[1, 2, 3, 4, 5, 6, 7, 8].map((n) => (
+                        <option key={n}>{n}</option>
+                      ))}
+                    </select>
+                  </label>
+                  {(
+                    ["public", "encrypted", "backup", "autoscale"] as const
+                  ).map((key) => (
+                    <label className="check" key={key}>
+                      <input
+                        type="checkbox"
+                        checked={node[key]}
+                        onChange={(e) => update({ [key]: e.target.checked })}
+                      />
+                      {
+                        {
+                          public: "Public access",
+                          encrypted: "Encryption",
+                          backup: "Backups",
+                          autoscale: "Autoscaling",
+                        }[key]
+                      }
+                    </label>
+                  ))}
+                  <label>
+                    Connect to{" "}
+                    <select
+                      value={target}
+                      onChange={(e) => setTarget(e.target.value)}
+                    >
+                      <option value="">Select a resource</option>
+                      {graph.nodes
+                        .filter((n) => n.id !== node.id && n.kind !== "diagram")
+                        .map((n) => (
+                          <option key={n.id} value={n.id}>
+                            {n.name} ({n.zone})
+                          </option>
+                        ))}
+                    </select>
+                  </label>
                   <button
-                    key={edge.target}
-                    onClick={() =>
+                    disabled={!target}
+                    onClick={() => {
+                      if (!canConnect(graph, node.id, target)) {
+                        setNotice(
+                          "Invalid connection. Use WAF → load balancer → compute → cache or database.",
+                        );
+                        return;
+                      }
                       edit({
                         ...graph,
-                        edges: graph.edges.filter((e) => e !== edge),
-                      })
-                    }
+                        edges: [...graph.edges, { source: node.id, target }],
+                      });
+                      setNotice("");
+                      setTarget("");
+                    }}
                   >
-                    Disconnect{" "}
-                    {graph.nodes.find((n) => n.id === edge.target)?.name}
+                    Connect
                   </button>
-                ))}
+                  {graph.edges
+                    .filter((e) => e.source === node.id)
+                    .map((edge) => (
+                      <button
+                        key={edge.target}
+                        onClick={() =>
+                          edit({
+                            ...graph,
+                            edges: graph.edges.filter((e) => e !== edge),
+                          })
+                        }
+                      >
+                        Disconnect{" "}
+                        {graph.nodes.find((n) => n.id === edge.target)?.name}
+                      </button>
+                    ))}
+                </>
+              )}
               <button
                 disabled={graph.nodes.length >= 80}
                 onClick={() => {

@@ -13,10 +13,11 @@ export function scoreRun(graph: Architecture, mission: Mission, ticks: Tick[]) {
   const served = ticks.reduce((sum, tick) => sum + tick.success, 0);
   const availability = served / Math.max(total, 1);
   const cost = ticks.reduce((sum, tick) => sum + tick.cost, 0) / ticks.length;
-  const data = graph.nodes.filter((node) => node.kind === "database");
+  const services = graph.nodes.filter((node) => node.kind !== "diagram");
+  const data = services.filter((node) => node.kind === "database");
   const secured = data.filter((node) => node.encrypted && !node.public).length;
   const backedUp = data.filter((node) => node.backup).length;
-  const used = graph.nodes.filter((node) =>
+  const used = services.filter((node) =>
     ticks.some((tick) => (tick.health[node.id]?.utilization ?? 0) > 0),
   ).length;
   const timely = ticks.reduce(
@@ -30,7 +31,7 @@ export function scoreRun(graph: Architecture, mission: Mission, ticks: Tick[]) {
     cost: availability * Math.min(1, mission.budget / Math.max(cost, 1)),
     operations:
       (availability *
-        (used / Math.max(graph.nodes.length, 1) +
+        (used / Math.max(services.length, 1) +
           backedUp / Math.max(data.length, 1))) /
       2,
   };

@@ -1,4 +1,5 @@
-import type { Kind, Provider } from "../shared-types/index.ts";
+import cloudIcons from "./cloud-icons.json";
+import type { Frame, SimulatedKind, Provider } from "../shared-types/index.ts";
 export const catalogVersion = "bootstrap-1";
 export const providerNames = {
   aws: "AWS",
@@ -11,7 +12,7 @@ export const regions = {
   azure: "eastus",
 };
 export const catalog: Record<
-  Kind,
+  SimulatedKind,
   {
     category: string;
     capacity: number;
@@ -64,3 +65,61 @@ export const catalog: Record<
     names: { aws: "AWS WAF", gcp: "Cloud Armor", azure: "Azure WAF" },
   },
 };
+
+export const networkIcons = {
+  aws: { network: "network/vpc", subnet: "network/private-subnet" },
+  gcp: { network: "network/virtual-private-cloud", subnet: "network/network" },
+  azure: { network: "network/virtual-networks", subnet: "network/subnets" },
+};
+export const frameNames = {
+  aws: { network: "VPC", subnet: "Subnet" },
+  gcp: { network: "VPC network", subnet: "Subnet" },
+  azure: { network: "Virtual network (VNet)", subnet: "Subnet" },
+};
+
+export function hasIcon(provider: Provider, icon: string) {
+  return cloudIcons[provider].includes(icon);
+}
+
+export interface CatalogEntry {
+  name: string;
+  category: string;
+  kind: SimulatedKind | "diagram";
+  icon?: string;
+  frame?: Frame;
+}
+
+export const diagramCatalog = Object.fromEntries(
+  Object.entries(cloudIcons).map(([key, icons]) => {
+    const provider = key as Provider;
+    const frames = (["network", "subnet"] as const).map(
+      (frame): CatalogEntry => ({
+        name: frameNames[provider][frame],
+        category: "Network layers",
+        kind: "diagram",
+        icon: networkIcons[provider][frame],
+        frame,
+      }),
+    );
+    return [
+      key,
+      [
+        ...frames,
+        ...icons.map((icon): CatalogEntry => {
+          const [category, name] = icon.split("/");
+          return {
+            name: name
+              .replaceAll("-", " ")
+              .replace(/\b[a-z]/g, (letter) => letter.toUpperCase())
+              .slice(0, 100),
+            category: category
+              .replaceAll("-", " ")
+              .replace(/^./, (letter) => letter.toUpperCase()),
+            kind: "diagram",
+            icon,
+          };
+        }),
+      ],
+    ];
+  }),
+) as Record<Provider, CatalogEntry[]>;
