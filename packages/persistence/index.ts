@@ -2,14 +2,24 @@ import { decodeArchitecture } from "../architecture-validator/index.ts";
 import type { Architecture } from "../shared-types/index.ts";
 const key = "cloudsurvival.architecture.v1";
 const historyKey = "cloudsurvival.history.v1";
-export function loadArchitecture(storage: Storage) {
+export function loadArchitecture(storage: Storage): {
+  graph?: Architecture;
+  recovery?: string;
+} {
   try {
-    return decodeArchitecture(JSON.parse(storage.getItem(key) ?? "null"));
+    const saved = storage.getItem(key);
+    if (saved === null) return {};
+    try {
+      return { graph: decodeArchitecture(JSON.parse(saved)) };
+    } catch {
+      return { recovery: saved };
+    }
   } catch {
-    return undefined;
+    return {};
   }
 }
 export function saveArchitecture(storage: Storage, graph: Architecture) {
+  decodeArchitecture(graph);
   storage.setItem(key, JSON.stringify(graph));
 }
 export interface Result {
