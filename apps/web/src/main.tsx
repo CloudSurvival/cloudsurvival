@@ -111,7 +111,9 @@ function App() {
         .sort((a, b) => providers.indexOf(a) - providers.indexOf(b))
         .join(",") || "aws",
   );
-  const [missionId, setMission] = useState("startup");
+  const [missionId, setMission] = useState(() =>
+    environment.includes(",") ? "sandbox" : "startup",
+  );
   const [selected, select] = useState("");
   const [target, setTarget] = useState("");
   const [notice, setNotice] = useState("");
