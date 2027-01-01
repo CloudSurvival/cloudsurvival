@@ -41,3 +41,5 @@ The build writes to apps/web/dist and uses the /cloudsurvival/ Pages prefix. The
 Choose an **Environment**, then use **Catalog cloud**, **Category**, or **Search resources** to browse AWS, Google Cloud, and Azure. Select **Network layers** to add a VPC, virtual network, or subnet. With a network or subnet selected, add resources from the same cloud to place them inside it. Use **Network layer** in the inspector to move an existing resource into a frame. Move the frame by dragging its title card. Deleting a frame preserves its contents.
 
 Use **Simulation services** for resources that participate in mission traffic, cost, and scoring. The bundled service icons and network frames support architecture diagrams. The palette covers the pinned icon collection, whose coverage varies by provider.
+
+In **Sandbox**, connect a WAF in front of a load balancer or compute service, start a run, then select **Trigger synthetic traffic surge**. Observe **Filtered**, served requests and failed requests during the six-tick surge. The database security score measures database privacy and encryption.

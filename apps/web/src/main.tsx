@@ -406,6 +406,27 @@ function App() {
         >
           Trigger zone outage
         </button>
+        {mission.id === "sandbox" && (
+          <button
+            disabled={!canStop}
+            onClick={() => {
+              if (
+                incidents.current.some(
+                  ({ type, start, duration }) =>
+                    type === "surge" && ticks.length < start + duration,
+                )
+              )
+                return;
+              incidents.current.push({
+                type: "surge",
+                start: ticks.length,
+                duration: 6,
+              });
+            }}
+          >
+            Trigger synthetic traffic surge
+          </button>
+        )}
         <button disabled={!canStop} onClick={() => setStatus("stopped")}>
           Stop run
         </button>
@@ -882,8 +903,15 @@ function App() {
             <h2>{score.score.toLocaleString()} / 10,000</h2>
             <p>
               {Object.entries(score.breakdown)
-                .map(([key, value]) => `${key} ${Math.round(value * 100)}%`)
+                .map(
+                  ([key, value]) =>
+                    `${key === "security" ? "database security" : key} ${Math.round(value * 100)}%`,
+                )
                 .join(" · ")}
+            </p>
+            <p>
+              The database security score measures private access and encryption
+              settings on database resources.
             </p>
             <ul>
               {score.feedback.map((t) => (
