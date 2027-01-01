@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   catalog,
@@ -92,6 +92,54 @@ function resource(
     backup: false,
   };
 }
+function RequiredResourceField({
+  label,
+  value,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  const [draft, setDraft] = useState<string>();
+  const errorId = useId();
+  return (
+    <label>
+      {label}
+      <input
+        value={draft ?? value}
+        maxLength={100}
+        required
+        aria-invalid={draft !== undefined}
+        aria-describedby={draft === undefined ? undefined : errorId}
+        onChange={(event) => {
+          const text = event.currentTarget.value;
+          if (!text.trim()) setDraft(text);
+          else {
+            setDraft(undefined);
+            onChange(text);
+          }
+        }}
+        onBlur={() => setDraft(undefined)}
+      />
+      {draft !== undefined && (
+        <small id={errorId}>Required. The last valid value is saved.</small>
+      )}
+    </label>
+  );
+}
+
+function downloadArchitecture(contents: string, filename: string) {
+  const url = URL.createObjectURL(
+    new Blob([contents], { type: "application/json" }),
+  );
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 function App() {
   const [appearance, setAppearance] = useState(loadAppearance);
   useLayoutEffect(() => {
@@ -102,9 +150,8 @@ function App() {
       // The setting still applies for the current session.
     }
   }, [appearance]);
-  const [graph, setGraph] = useState(
-    () => loadArchitecture(localStorage) ?? empty,
-  );
+  const [saved] = useState(() => loadArchitecture(localStorage));
+  const [graph, setGraph] = useState(saved.graph ?? empty);
   const [environment, setEnvironment] = useState(
     () =>
       [...new Set(graph.nodes.map((n) => n.provider))]
@@ -208,6 +255,7 @@ function App() {
     }
   }
   useEffect(() => {
+    if (graph === empty && saved.recovery !== undefined) return;
     try {
       saveArchitecture(localStorage, graph);
     } catch {
@@ -215,7 +263,7 @@ function App() {
         "Local storage is unavailable. Export your architecture to save it.",
       );
     }
-  }, [graph]);
+  }, [graph, saved.recovery]);
   useEffect(() => {
     if (status !== "running") return;
     const timer = window.setTimeout(() => {
@@ -468,16 +516,10 @@ function App() {
             </button>
             <button
               onClick={() => {
-                const url = URL.createObjectURL(
-                  new Blob([JSON.stringify(graph, null, 2)], {
-                    type: "application/json",
-                  }),
+                downloadArchitecture(
+                  JSON.stringify(graph, null, 2),
+                  "cloudsurvival-architecture.json",
                 );
-                const a = document.createElement("a");
-                a.href = url;
-                a.download = "cloudsurvival-architecture.json";
-                a.click();
-                setTimeout(() => URL.revokeObjectURL(url), 1000);
               }}
             >
               Export
@@ -663,14 +705,12 @@ function App() {
           <h2>Resource inspector</h2>
           {node ? (
             <fieldset disabled={locked}>
-              <label>
-                Name{" "}
-                <input
-                  value={node.name}
-                  maxLength={100}
-                  onChange={(e) => update({ name: e.target.value })}
-                />
-              </label>
+              <RequiredResourceField
+                key={node.id + ":name"}
+                label="Name"
+                value={node.name}
+                onChange={(name) => update({ name })}
+              />
               {node.frame !== "network" && (
                 <label>
                   Network layer
@@ -701,14 +741,12 @@ function App() {
               )}
               {node.kind !== "diagram" && (
                 <>
-                  <label>
-                    Region{" "}
-                    <input
-                      value={node.region}
-                      maxLength={100}
-                      onChange={(e) => update({ region: e.target.value })}
-                    />
-                  </label>
+                  <RequiredResourceField
+                    key={node.id + ":region"}
+                    label="Region"
+                    value={node.region}
+                    onChange={(region) => update({ region })}
+                  />
                   <label>
                     Zone{" "}
                     <select
@@ -845,6 +883,24 @@ function App() {
           )}
         </aside>
       </main>
+      {saved.recovery !== undefined && (
+        <div className="toolbar">
+          <span role="alert">
+            The saved architecture could not be opened. Download a recovery copy
+            before replacing it.
+          </span>
+          <button
+            onClick={() =>
+              downloadArchitecture(
+                saved.recovery!,
+                "cloudsurvival-recovery.json",
+              )
+            }
+          >
+            Download recovery copy
+          </button>
+        </div>
+      )}
       <div className="monitor">
         <div className="monitor-head">
           <h2>Simulation telemetry</h2>
