@@ -113,6 +113,15 @@ function App() {
   );
   const [missionId, setMission] = useState("startup");
   const [selected, select] = useState("");
+  const [panel, setPanel] = useState<"catalog" | "canvas" | "inspector">(
+    "canvas",
+  );
+  const panelNav = useRef<HTMLElement>(null);
+  function showPanel(next: typeof panel) {
+    setPanel(next);
+    if (panelNav.current?.getClientRects().length)
+      panelNav.current.scrollIntoView({ block: "nearest" });
+  }
   const [target, setTarget] = useState("");
   const [notice, setNotice] = useState("");
   const [seed, setSeed] = useState(42);
@@ -410,7 +419,34 @@ function App() {
           Stop run
         </button>
       </div>
+      <nav className="editor-panels" aria-label="Editor panels" ref={panelNav}>
+        <button
+          type="button"
+          aria-controls="editor-catalog"
+          aria-pressed={panel === "catalog"}
+          onClick={() => showPanel("catalog")}
+        >
+          Catalog
+        </button>
+        <button
+          type="button"
+          aria-controls="editor-canvas"
+          aria-pressed={panel === "canvas"}
+          onClick={() => showPanel("canvas")}
+        >
+          Canvas
+        </button>
+        <button
+          type="button"
+          aria-controls="editor-inspector"
+          aria-pressed={panel === "inspector"}
+          onClick={() => showPanel("inspector")}
+        >
+          Inspector
+        </button>
+      </nav>
       <main
+        data-panel={panel}
         onKeyDown={(event) => {
           if (
             event.key !== "Delete" ||
@@ -434,11 +470,22 @@ function App() {
         <ResourcePalette
           enabled={enabled}
           disabled={locked || graph.nodes.length >= 80}
-          add={add}
+          add={(provider, entry) => {
+            add(provider, entry);
+            showPanel("canvas");
+          }}
         />
-        <section className="workspace">
+        <section className="workspace" id="editor-canvas">
           <div className="canvas-bar">
             <strong>Architecture canvas</strong>
+            {node && (
+              <button
+                className="inspect-selection"
+                onClick={() => showPanel("inspector")}
+              >
+                Inspect selection
+              </button>
+            )}
             <button
               disabled={locked || !previous.current.length}
               onClick={() => {
@@ -659,7 +706,7 @@ function App() {
             </div>
           </div>
         </section>
-        <aside>
+        <aside id="editor-inspector">
           <h2>Resource inspector</h2>
           {node ? (
             <fieldset disabled={locked}>

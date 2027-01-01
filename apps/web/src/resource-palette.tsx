@@ -73,7 +73,7 @@ export function ResourcePalette({
       ),
   );
   return (
-    <aside className="palette">
+    <aside className="palette" id="editor-catalog">
       <h2>Resource catalog</h2>
       <label>
         Catalog cloud
