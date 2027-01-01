@@ -123,3 +123,20 @@ export const diagramCatalog = Object.fromEntries(
     ];
   }),
 ) as Record<Provider, CatalogEntry[]>;
+
+export const resourceAliases: Record<
+  Provider,
+  Partial<Record<SimulatedKind, string>>
+> = {
+  aws: {
+    compute: "elastic compute cloud ec2",
+    gateway: "alb elb lb",
+    database: "relational database service",
+  },
+  gcp: { compute: "gce vm", gateway: "lb", database: "sql database" },
+  azure: {
+    compute: "virtual machine vm",
+    gateway: "app gateway lb",
+    database: "sql database",
+  },
+};

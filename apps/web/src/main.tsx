@@ -230,7 +230,9 @@ function App() {
   function start() {
     if (!graph.nodes.some((node) => node.kind !== "diagram")) {
       setNotice(
-        "Add a resource or load the starter architecture before running.",
+        graph.nodes.length
+          ? "Add a simulation service before running. Diagram shapes and network layers are visual only."
+          : "Add a resource or load the starter architecture before running.",
       );
       return;
     }

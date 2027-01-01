@@ -3,6 +3,7 @@ import {
   catalog,
   diagramCatalog,
   providerNames,
+  resourceAliases,
   type CatalogEntry,
 } from "../../../packages/catalog-loader/index.ts";
 import { kinds, type Provider } from "../../../packages/shared-types/index.ts";
@@ -69,7 +70,9 @@ export function ResourcePalette({
     (entry) =>
       (!activeCategory || group(entry) === activeCategory) &&
       words.every((word) =>
-        `${entry.name} ${entry.category}`.toLowerCase().includes(word),
+        `${entry.name} ${entry.category} ${entry.kind === "diagram" ? "" : (resourceAliases[active][entry.kind] ?? "")}`
+          .toLowerCase()
+          .includes(word),
       ),
   );
   return (
@@ -132,7 +135,10 @@ export function ResourcePalette({
             />
             <span>
               <strong>{entry.name}</strong>
-              <small>{group(entry)}</small>
+              <small>
+                {group(entry)}
+                {entry.kind === "diagram" && !entry.frame && " · Diagram only"}
+              </small>
             </span>
           </button>
         ))}
