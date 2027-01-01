@@ -52,6 +52,11 @@ try {
     15,
   );
   await environment.selectOption("aws");
+  const canvasNodes = editor.locator(".canvas-node");
+  await editor.locator(".resource").filter({ hasText: "EC2" }).click();
+  await canvasNodes.first().waitFor();
+  await editor.keyboard.press("Delete");
+  await canvasNodes.first().waitFor({ state: "detached" });
   await editor
     .getByRole("button", { name: "Load starter architecture" })
     .click();
@@ -62,6 +67,23 @@ try {
   await canvasIcons.evaluateAll((icons) =>
     Promise.all(icons.map((icon) => icon.decode())),
   );
+
+  const compute = canvasNodes.filter({ hasText: "EC2" });
+  await compute.click();
+  const name = editor.getByLabel("Name", { exact: true });
+  await name.press("Home");
+  await name.press("Delete");
+  assert.equal(await name.inputValue(), "C2");
+  assert.equal(await canvasNodes.count(), 3);
+  await name.fill("EC2");
+  await compute.press("Delete");
+  await compute.waitFor({ state: "detached" });
+  assert.equal(await canvasNodes.count(), 2);
+  const wires = editor.locator(".wires line");
+  assert.equal(await wires.count(), 0);
+  await editor.getByRole("button", { name: "Undo", exact: true }).click();
+  await compute.waitFor();
+  assert.equal(await wires.count(), 2);
 
   const downloadEvent = editor.waitForEvent("download");
   await editor.getByRole("button", { name: "Export", exact: true }).click();
@@ -122,6 +144,10 @@ try {
   await mission.getByText(/running .* tick [1-9]/).waitFor();
   await mission.getByRole("button", { name: "Pause", exact: true }).click();
   await mission.getByText(/paused .* tick/).waitFor();
+  const lockedTile = mission.locator(".canvas-node").first();
+  await lockedTile.click();
+  await lockedTile.press("Delete");
+  assert.equal(await mission.locator(".canvas-node").count(), 3);
   await mission.getByRole("button", { name: "Stop run", exact: true }).click();
   await mission.getByText(/stopped .* tick [1-9]/).waitFor();
   await notice.filter({ hasText: "No mission score was recorded" }).waitFor();
