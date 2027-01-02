@@ -2,6 +2,9 @@ import { catalog } from "../catalog-loader/index.ts";
 import { activeAt, isDown } from "../incident-engine/index.ts";
 import type { Architecture, Incident, Mission } from "../shared-types/index.ts";
 
+export const crossCloudHopLatency = 38;
+export const crossCloudHopCost = 0.015;
+
 export interface Tick {
   tick: number;
   requests: number;
@@ -137,7 +140,9 @@ export function createSimulation(
           if (crossCloud) egress++;
           const downstream = route(child, malicious);
           if (downstream !== undefined)
-            return latency + downstream + (crossCloud ? 38 : 0);
+            return (
+              latency + downstream + (crossCloud ? crossCloudHopLatency : 0)
+            );
         }
       };
       const availableIngress = ingress.filter((node) => !down.has(node.id));
@@ -150,7 +155,7 @@ export function createSimulation(
         if (!malicious && latency !== undefined) latencies.push(latency);
       }
       latencies.sort((a, b) => a - b);
-      let cost = egress * 0.015;
+      let cost = egress * crossCloudHopCost;
       const health: Tick["health"] = Object.create(null);
       for (const node of services) {
         const scale = scaling.get(node.id)!;

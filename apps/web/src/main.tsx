@@ -45,6 +45,7 @@ import {
   placeInFrame,
   placeOnCanvas,
 } from "./diagram-layout.ts";
+import { RunSummary } from "./run-summary.tsx";
 import "./style.css";
 
 type Appearance = "light" | "dark";
@@ -937,15 +938,13 @@ function App() {
             {status} · tick {ticks.length}/{mission.duration}
           </span>
         </div>
+        <h3>Current tick</h3>
         <div className="metrics">
           {Object.entries({
             "Requests / sec": tick?.requests,
             Served: tick?.success,
             Failed: tick?.failed,
             "P95 latency": tick?.success ? `${tick.p95} ms` : undefined,
-            Availability: score
-              ? `${(score.availability * 100).toFixed(1)}%`
-              : undefined,
             "Virtual cost": tick?.cost.toFixed(1),
             Filtered: tick?.blocked,
           }).map(([label, value]) => (
@@ -962,6 +961,13 @@ function App() {
               tick?.active.map(explain).join(" ") ||
               mission.description}
         </p>
+        {score && (
+          <RunSummary
+            graph={graph}
+            ticks={ticks}
+            availability={score.availability}
+          />
+        )}
         {status === "complete" && score && (
           <section>
             <h2>{score.score.toLocaleString()} / 10,000</h2>
